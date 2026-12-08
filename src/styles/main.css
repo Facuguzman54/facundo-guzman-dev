@@ -72,6 +72,25 @@ body {
   touch-action: manipulation;
 }
 
+/* En móviles/pantallas táctiles quitamos backdrop-filter sobre el canvas WebGL (evita caídas de FPS en gama baja) */
+@media (pointer: coarse), (max-width: 920px) {
+  #hud-top *,
+  #controls-layer *,
+  #compass-indicator {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  #hud-stats-card,
+  #hud-surface,
+  #hud-toast,
+  #minimap-box,
+  #compass-indicator,
+  #hud-actions button {
+    background-color: rgba(15, 23, 42, 0.84);
+  }
+}
+
 /* En escritorio sin pantalla táctil, atenuamos o dejamos compactos los controles touch */
 @media (hover: hover) and (pointer: fine) and (min-width: 900px) {
   .touch-control {

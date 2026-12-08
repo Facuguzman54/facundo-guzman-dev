@@ -29,6 +29,11 @@ export class HUD {
   private elCameraIcon = document.getElementById('camera-icon')!;
 
   private lastSurface: SurfaceType | null = null;
+  private lastTimerStr = '';
+  private lastSpeedStr = '';
+  private lastShieldVisible = false;
+  private lastCompassDist = '';
+  private lastCompassDeg = -9999;
   private toastTimeout: number | undefined;
 
   constructor(private state: GameState, private events: EventBus) {
@@ -108,11 +113,25 @@ export class HUD {
   }
 
   update(codyPos: THREE.Vector3, distToCody: number): void {
-    this.elTimer.textContent = formatTime(this.state.elapsedTime);
+    const timerStr = formatTime(this.state.elapsedTime);
+    if (timerStr !== this.lastTimerStr) {
+      this.lastTimerStr = timerStr;
+      this.elTimer.textContent = timerStr;
+    }
+
     const alt = Math.max(0, Math.round(this.state.bike.pos.y));
-    this.elSpeed.textContent =
+    const speedStr =
       alt >= 3 ? `${this.state.bike.speedKmh} km/h • +${alt}m` : `${this.state.bike.speedKmh} km/h`;
-    this.elShield.classList.toggle('hidden', this.state.bike.shieldTimer <= 0);
+    if (speedStr !== this.lastSpeedStr) {
+      this.lastSpeedStr = speedStr;
+      this.elSpeed.textContent = speedStr;
+    }
+
+    const shieldVisible = this.state.bike.shieldTimer > 0;
+    if (shieldVisible !== this.lastShieldVisible) {
+      this.lastShieldVisible = shieldVisible;
+      this.elShield.classList.toggle('hidden', !shieldVisible);
+    }
 
     if (this.lastSurface !== this.state.currentSurface) {
       this.lastSurface = this.state.currentSurface;
@@ -121,7 +140,7 @@ export class HUD {
       this.elSurfaceDot.className = `w-2 h-2 rounded-full ${cfg.dotColor}`;
     }
 
-    // Compass pointing to Cody
+    // Compass pointing to Cody (only touch DOM when angle or meter changes)
     const dx = codyPos.x - this.state.bike.pos.x;
     const dz = codyPos.z - this.state.bike.pos.z;
     let screenAngle: number;
@@ -134,7 +153,16 @@ export class HUD {
       const worldAngle = Math.atan2(dz, dx);
       screenAngle = worldAngle - Math.PI / 4;
     }
-    this.elCompassArrow.style.transform = `rotate(${screenAngle}rad)`;
-    this.elCompassDist.textContent = `${COPY.hud.codyCompassPrefix} ${Math.round(distToCody)}m`;
+    const compassDeg = Math.round((screenAngle * 180) / Math.PI);
+    if (compassDeg !== this.lastCompassDeg) {
+      this.lastCompassDeg = compassDeg;
+      this.elCompassArrow.style.transform = `rotate(${compassDeg}deg)`;
+    }
+
+    const distStr = `${COPY.hud.codyCompassPrefix} ${Math.round(distToCody)}m`;
+    if (distStr !== this.lastCompassDist) {
+      this.lastCompassDist = distStr;
+      this.elCompassDist.textContent = distStr;
+    }
   }
 }

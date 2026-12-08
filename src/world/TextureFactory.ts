@@ -2,9 +2,14 @@ import * as THREE from 'three';
 
 export interface PBRTextureSet {
   map: THREE.Texture;
-  normalMap: THREE.Texture;
+  normalMap: THREE.Texture | null;
   /** Registers a callback fired when the external Poly Haven texture finishes loading */
-  onUpgrade?: (cb: (map: THREE.Texture, normalMap: THREE.Texture) => void) => void;
+  onUpgrade?: (cb: (map: THREE.Texture, normalMap: THREE.Texture | null) => void) => void;
+}
+
+export interface TextureFactoryOptions {
+  anisotropy?: number;
+  useNormalMaps?: boolean;
 }
 
 export type TextureKind = 'dirt' | 'red_earth' | 'asphalt' | 'grass' | 'mountain' | 'wood' | 'water';
@@ -28,11 +33,17 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-function configureTex(tex: THREE.Texture, repeatX: number, repeatY: number, isColor: boolean): THREE.Texture {
+function configureTex(
+  tex: THREE.Texture,
+  repeatX: number,
+  repeatY: number,
+  isColor: boolean,
+  anisotropy: number
+): THREE.Texture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = 4;
+  tex.anisotropy = anisotropy;
   tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   tex.needsUpdate = true;
   return tex;
@@ -40,24 +51,31 @@ function configureTex(tex: THREE.Texture, repeatX: number, repeatY: number, isCo
 
 /**
  * Loads CC0 Poly Haven 1K PBR textures (from public/textures/) with instant procedural
- * CanvasTexture fallback so the first frame renders immediately and never breaks offline.
+ * CanvasTexture fallback and mobile quality scaling (configurable anisotropy & normal maps).
  */
 export class TextureFactory {
   private loader = new THREE.TextureLoader();
   private cache = new Map<TextureKind, PBRTextureSet>();
-  private upgradeCallbacks = new Map<TextureKind, Array<(map: THREE.Texture, nor: THREE.Texture) => void>>();
+  private upgradeCallbacks = new Map<TextureKind, Array<(map: THREE.Texture, nor: THREE.Texture | null) => void>>();
+  private readonly anisotropy: number;
+  private readonly useNormalMaps: boolean;
+
+  constructor(options?: TextureFactoryOptions) {
+    this.anisotropy = options?.anisotropy ?? 4;
+    this.useNormalMaps = options?.useNormalMaps ?? true;
+  }
 
   getSet(kind: TextureKind): PBRTextureSet {
     const cached = this.cache.get(kind);
     if (cached) return cached;
 
     const fallback = this.createProceduralFallback(kind);
-    const callbacks: Array<(map: THREE.Texture, nor: THREE.Texture) => void> = [];
+    const callbacks: Array<(map: THREE.Texture, nor: THREE.Texture | null) => void> = [];
     this.upgradeCallbacks.set(kind, callbacks);
 
     const set: PBRTextureSet = {
       map: fallback.map,
-      normalMap: fallback.normalMap,
+      normalMap: this.useNormalMaps ? fallback.normalMap : null,
       onUpgrade: (cb) => {
         callbacks.push(cb);
       }
@@ -71,9 +89,11 @@ export class TextureFactory {
 
       const tryNotify = () => {
         const currentMap = loadedDiff ?? set.map;
-        const currentNor = loadedNor ?? set.normalMap;
+        const currentNor = this.useNormalMaps ? (loadedNor ?? set.normalMap) : null;
         currentMap.repeat.copy(set.map.repeat);
-        currentNor.repeat.copy(set.normalMap.repeat);
+        if (currentNor && set.normalMap) {
+          currentNor.repeat.copy(set.normalMap.repeat);
+        }
         set.map = currentMap;
         set.normalMap = currentNor;
         for (const cb of callbacks) {
@@ -84,34 +104,37 @@ export class TextureFactory {
       this.loader.load(
         external.diff,
         (tex) => {
-          configureTex(tex, set.map.repeat.x, set.map.repeat.y, true);
+          configureTex(tex, set.map.repeat.x, set.map.repeat.y, true, this.anisotropy);
           loadedDiff = tex;
           tryNotify();
         },
         undefined,
-        () => {
-          // Keep procedural fallback silently
-        }
+        () => {}
       );
 
-      this.loader.load(
-        external.nor,
-        (tex) => {
-          configureTex(tex, set.normalMap.repeat.x, set.normalMap.repeat.y, false);
-          loadedNor = tex;
-          tryNotify();
-        },
-        undefined,
-        () => {
-          // Keep procedural fallback silently
-        }
-      );
+      if (this.useNormalMaps) {
+        this.loader.load(
+          external.nor,
+          (tex) => {
+            configureTex(
+              tex,
+              set.normalMap?.repeat.x ?? set.map.repeat.x,
+              set.normalMap?.repeat.y ?? set.map.repeat.y,
+              false,
+              this.anisotropy
+            );
+            loadedNor = tex;
+            tryNotify();
+          },
+          undefined,
+          () => {}
+        );
+      }
     }
 
     return set;
   }
 
-  /** Helper to bind a PBRTextureSet to a MeshStandardMaterial and hot-swap when 1K JPG loads */
   applyToMaterial(
     mat: THREE.MeshStandardMaterial,
     kind: TextureKind,
@@ -121,64 +144,76 @@ export class TextureFactory {
   ): PBRTextureSet {
     const set = this.getSet(kind);
     set.map.repeat.set(repeatX, repeatY);
-    set.normalMap.repeat.set(repeatX, repeatY);
-
     mat.map = set.map;
-    mat.normalMap = set.normalMap;
-    mat.normalScale = new THREE.Vector2(normalScale, normalScale);
+
+    if (this.useNormalMaps && set.normalMap) {
+      set.normalMap.repeat.set(repeatX, repeatY);
+      mat.normalMap = set.normalMap;
+      mat.normalScale = new THREE.Vector2(normalScale, normalScale);
+    } else {
+      mat.normalMap = null;
+    }
     mat.needsUpdate = true;
 
     set.onUpgrade?.((newMap, newNor) => {
       newMap.repeat.set(repeatX, repeatY);
-      newNor.repeat.set(repeatX, repeatY);
       mat.map = newMap;
-      mat.normalMap = newNor;
+      if (this.useNormalMaps && newNor) {
+        newNor.repeat.set(repeatX, repeatY);
+        mat.normalMap = newNor;
+      }
       mat.needsUpdate = true;
     });
 
     return set;
   }
 
-  private createProceduralFallback(kind: TextureKind): { map: THREE.CanvasTexture; normalMap: THREE.CanvasTexture } {
+  private createProceduralFallback(kind: TextureKind): {
+    map: THREE.CanvasTexture;
+    normalMap: THREE.CanvasTexture | null;
+  } {
     const size = 256;
     const colorCanvas = document.createElement('canvas');
-    const normalCanvas = document.createElement('canvas');
-    colorCanvas.width = normalCanvas.width = size;
-    colorCanvas.height = normalCanvas.height = size;
-
+    colorCanvas.width = colorCanvas.height = size;
     const ctx = colorCanvas.getContext('2d')!;
-    const nCtx = normalCanvas.getContext('2d')!;
-    const rand = mulberry32(kind.split('').reduce((acc, ch) => acc * 31 + ch.charCodeAt(0), 13));
 
-    // Flat tangent-space normal neutral color (128, 128, 255)
-    nCtx.fillStyle = 'rgb(128, 128, 255)';
-    nCtx.fillRect(0, 0, size, size);
+    let normalCanvas: HTMLCanvasElement | null = null;
+    let nCtx: CanvasRenderingContext2D | null = null;
+    if (this.useNormalMaps) {
+      normalCanvas = document.createElement('canvas');
+      normalCanvas.width = normalCanvas.height = size;
+      nCtx = normalCanvas.getContext('2d')!;
+      nCtx.fillStyle = 'rgb(128, 128, 255)';
+      nCtx.fillRect(0, 0, size, size);
+    }
+
+    const rand = mulberry32(kind.split('').reduce((acc, ch) => acc * 31 + ch.charCodeAt(0), 13));
 
     if (kind === 'dirt') {
       ctx.fillStyle = '#cf8542';
       ctx.fillRect(0, 0, size, size);
-      for (let i = 0; i < 1200; i++) {
+      for (let i = 0; i < 900; i++) {
         ctx.fillStyle = rand() > 0.5 ? 'rgba(160, 88, 28, 0.28)' : 'rgba(245, 200, 120, 0.2)';
         ctx.fillRect(rand() * size, rand() * size, 3, 3);
       }
     } else if (kind === 'red_earth') {
       ctx.fillStyle = '#b45a33';
       ctx.fillRect(0, 0, size, size);
-      for (let i = 0; i < 1200; i++) {
+      for (let i = 0; i < 900; i++) {
         ctx.fillStyle = rand() > 0.5 ? 'rgba(124, 45, 18, 0.34)' : 'rgba(217, 119, 6, 0.24)';
         ctx.fillRect(rand() * size, rand() * size, 4, 3);
       }
     } else if (kind === 'asphalt') {
       ctx.fillStyle = '#252f3f';
       ctx.fillRect(0, 0, size, size);
-      for (let i = 0; i < 1600; i++) {
+      for (let i = 0; i < 1000; i++) {
         ctx.fillStyle = rand() > 0.5 ? 'rgba(15, 23, 42, 0.38)' : 'rgba(148, 163, 184, 0.2)';
         ctx.fillRect(rand() * size, rand() * size, 2, 2);
       }
     } else if (kind === 'grass') {
       ctx.fillStyle = '#3b7a38';
       ctx.fillRect(0, 0, size, size);
-      for (let i = 0; i < 1800; i++) {
+      for (let i = 0; i < 1000; i++) {
         ctx.fillStyle = rand() > 0.5 ? 'rgba(74, 150, 62, 0.38)' : 'rgba(28, 84, 38, 0.35)';
         ctx.fillRect(rand() * size, rand() * size, 2, 4);
       }
@@ -203,7 +238,7 @@ export class TextureFactory {
     } else if (kind === 'water') {
       ctx.fillStyle = '#06b6d4';
       ctx.fillRect(0, 0, size, size);
-      for (let i = 0; i < 160; i++) {
+      for (let i = 0; i < 140; i++) {
         const x = rand() * size;
         const y = rand() * size;
         const rx = 12 + rand() * 28;
@@ -213,15 +248,25 @@ export class TextureFactory {
         ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        nCtx.fillStyle = rand() > 0.5 ? 'rgba(155, 138, 255, 0.45)' : 'rgba(102, 118, 255, 0.45)';
-        nCtx.beginPath();
-        nCtx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-        nCtx.fill();
+        if (nCtx) {
+          nCtx.fillStyle = rand() > 0.5 ? 'rgba(155, 138, 255, 0.45)' : 'rgba(102, 118, 255, 0.45)';
+          nCtx.beginPath();
+          nCtx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+          nCtx.fill();
+        }
       }
     }
 
-    const map = configureTex(new THREE.CanvasTexture(colorCanvas), 1, 1, true) as THREE.CanvasTexture;
-    const normalMap = configureTex(new THREE.CanvasTexture(normalCanvas), 1, 1, false) as THREE.CanvasTexture;
+    const map = configureTex(
+      new THREE.CanvasTexture(colorCanvas),
+      1,
+      1,
+      true,
+      this.anisotropy
+    ) as THREE.CanvasTexture;
+    const normalMap = normalCanvas
+      ? (configureTex(new THREE.CanvasTexture(normalCanvas), 1, 1, false, this.anisotropy) as THREE.CanvasTexture)
+      : null;
     return { map, normalMap };
   }
 }

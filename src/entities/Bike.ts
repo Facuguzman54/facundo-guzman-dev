@@ -17,12 +17,14 @@ export class BikeEntity {
   private rearWheel!: THREE.Group;
   private handlebarGroup!: THREE.Group;
   private shieldRingMesh!: THREE.Mesh;
+  private blobShadowMesh!: THREE.Mesh;
   private riderTorso!: THREE.Group;
   private headlightSpot!: THREE.SpotLight;
   private headlightBeam!: THREE.Mesh;
   private turboFlame!: THREE.Mesh;
   private firstPerson = false;
   private headlightOn = false;
+  private allowSpotLight = true;
   private dashCanvas: HTMLCanvasElement | null = null;
   private dashCtx: CanvasRenderingContext2D | null = null;
   private dashTexture: THREE.CanvasTexture | null = null;
@@ -79,6 +81,17 @@ export class BikeEntity {
     this.shieldRingMesh.position.y = 0.08;
     this.shieldRingMesh.visible = false;
     this.group.add(this.shieldRingMesh);
+
+    // Lightweight contact blob shadow used when real shadowMap is disabled on low-end mobile
+    this.blobShadowMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(1.15, 16),
+      new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.36, depthWrite: false })
+    );
+    this.blobShadowMesh.rotation.x = -Math.PI / 2;
+    this.blobShadowMesh.scale.set(0.65, 1.35, 1);
+    this.blobShadowMesh.position.y = 0.05;
+    this.blobShadowMesh.visible = false;
+    this.group.add(this.blobShadowMesh);
 
     const engine = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.52, 0.85), darkMetal);
     engine.position.set(0, 0.72, 0.05);
@@ -955,9 +968,18 @@ export class BikeEntity {
     tex.needsUpdate = true;
   }
 
+  setBlobShadowVisible(visible: boolean): void {
+    this.blobShadowMesh.visible = visible;
+  }
+
+  setAllowSpotLight(allow: boolean): void {
+    this.allowSpotLight = allow;
+    this.headlightSpot.intensity = this.headlightOn && this.allowSpotLight ? 28 : 0;
+  }
+
   setHeadlightEnabled(enabled: boolean): void {
     this.headlightOn = enabled;
-    this.headlightSpot.intensity = enabled ? 28 : 0;
+    this.headlightSpot.intensity = enabled && this.allowSpotLight ? 28 : 0;
     this.headlightBeam.visible = enabled;
     this.drawDashboard(
       this.state.bike.speedKmh,

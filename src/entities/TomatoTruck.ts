@@ -23,6 +23,8 @@ export class TomatoTruck {
   private trailerGroup = new THREE.Group();
   private beaconMesh!: THREE.Mesh;
   private beaconMat!: THREE.MeshBasicMaterial;
+  private truckBlobShadow!: THREE.Mesh;
+  private trailerBlobShadow!: THREE.Mesh;
   private truckWheels: THREE.Group[] = [];
   private trailerWheels: THREE.Group[] = [];
   private u = 0.28;
@@ -222,7 +224,30 @@ export class TomatoTruck {
       this.trailerWheels.push(w);
     }
 
+    const blobMat = new THREE.MeshBasicMaterial({
+      color: 0x020617,
+      transparent: true,
+      opacity: 0.38,
+      depthWrite: false
+    });
+    this.truckBlobShadow = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 8.2), blobMat);
+    this.truckBlobShadow.rotation.x = -Math.PI / 2;
+    this.truckBlobShadow.position.y = 0.06;
+    this.truckBlobShadow.visible = false;
+    this.truckGroup.add(this.truckBlobShadow);
+
+    this.trailerBlobShadow = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 6.8), blobMat);
+    this.trailerBlobShadow.rotation.x = -Math.PI / 2;
+    this.trailerBlobShadow.position.y = 0.06;
+    this.trailerBlobShadow.visible = false;
+    this.trailerGroup.add(this.trailerBlobShadow);
+
     this.scene.add(this.truckGroup, this.trailerGroup);
+  }
+
+  setBlobShadowVisible(visible: boolean): void {
+    this.truckBlobShadow.visible = visible;
+    this.trailerBlobShadow.visible = visible;
   }
 
   reset(): void {

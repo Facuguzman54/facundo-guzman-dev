@@ -59,6 +59,7 @@ export class CodyAI {
   private legBL!: THREE.Group;
   private legBR!: THREE.Group;
   private ringMesh!: THREE.Mesh;
+  private blobShadowMesh!: THREE.Mesh;
 
   constructor(
     private scene: THREE.Scene,
@@ -170,8 +171,22 @@ export class CodyAI {
     this.ringMesh.position.y = 0.06;
     this.group.add(this.ringMesh);
 
+    this.blobShadowMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(0.9, 14),
+      new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.34, depthWrite: false })
+    );
+    this.blobShadowMesh.rotation.x = -Math.PI / 2;
+    this.blobShadowMesh.scale.set(0.75, 1.15, 1);
+    this.blobShadowMesh.position.y = 0.04;
+    this.blobShadowMesh.visible = false;
+    this.group.add(this.blobShadowMesh);
+
     this.group.add(this.createLabelSprite());
     this.scene.add(this.group);
+  }
+
+  setBlobShadowVisible(visible: boolean): void {
+    this.blobShadowMesh.visible = visible;
   }
 
   private createLabelSprite(): THREE.Sprite {
