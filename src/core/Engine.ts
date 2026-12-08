@@ -10,12 +10,23 @@ const FOG_NIGHT = new THREE.Color(0x09132e);
 const ZONDA_TINT = new THREE.Color(0xb45309);
 const ZONDA_TINT_NIGHT = new THREE.Color(0x5c2d0c);
 
+export type QualityTier = 'high' | 'medium' | 'low';
+
 export interface QualityProfile {
+  tier: QualityTier;
   isMobile: boolean;
   pixelRatio: number;
   shadowMapSize: number;
   maxDustParticles: number;
   shadowsEnabled: boolean;
+  terrainSegments: number;
+  splatRes: number;
+  mountainWidthSegs: number;
+  mountainHeightSegs: number;
+  anisotropy: number;
+  useNormalMaps: boolean;
+  fpFar: number;
+  useSpotLight: boolean;
 }
 
 export class Engine {
@@ -32,6 +43,7 @@ export class Engine {
   private readonly starMaterial: THREE.PointsMaterial;
   private readonly finalBgColor = new THREE.Color();
   private readonly finalFogColor = new THREE.Color();
+  private readonly qualityListeners = new Set<(profile: QualityProfile, reason: 'auto' | 'manual') => void>();
 
   private cameraMode: CameraMode = 'first-person';
   private frustumSize = 38;
@@ -49,21 +61,33 @@ export class Engine {
   private rafId = 0;
   private lastTime = 0;
   private onTick: ((dt: number, now: number) => void) | null = null;
+  private manualQualityOverride = false;
+  private fpsSamples = 0;
+  private fpsAccumDt = 0;
+  private lowFpsDuration = 0;
+  private warmupElapsed = 0;
+  private _currentFps = 60;
+
+  get currentFps(): number {
+    return this._currentFps;
+  }
 
   constructor(canvas: HTMLCanvasElement) {
     this.quality = this.detectQuality();
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: !this.quality.isMobile,
+      antialias: this.quality.tier === 'high',
       powerPreference: 'high-performance'
     });
     this.renderer.setPixelRatio(this.quality.pixelRatio);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = this.quality.shadowsEnabled;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type =
+      this.quality.tier === 'high' ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping =
+      this.quality.tier === 'low' ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
 
     this.scene = new THREE.Scene();
@@ -80,7 +104,7 @@ export class Engine {
       0.1,
       460
     );
-    this.fpCamera = new THREE.PerspectiveCamera(72, aspect, 0.12, 520);
+    this.fpCamera = new THREE.PerspectiveCamera(72, aspect, 0.12, this.quality.fpFar);
 
     this.hemiLight = new THREE.HemisphereLight(0xfef08a, 0x78350f, 0.9);
     this.scene.add(this.hemiLight);
@@ -162,18 +186,114 @@ export class Engine {
     return { points, material };
   }
 
+  private buildProfile(tier: QualityTier, isMobile: boolean): QualityProfile {
+    const dpr = window.devicePixelRatio || 1;
+    if (tier === 'low') {
+      return {
+        tier: 'low',
+        isMobile,
+        pixelRatio: isMobile ? 0.78 : Math.min(dpr, 1.0),
+        shadowMapSize: 512,
+        maxDustParticles: 24,
+        shadowsEnabled: false,
+        terrainSegments: 96,
+        splatRes: 384,
+        mountainWidthSegs: 12,
+        mountainHeightSegs: 6,
+        anisotropy: 1,
+        useNormalMaps: false,
+        fpFar: 255,
+        useSpotLight: false
+      };
+    }
+    if (tier === 'medium') {
+      return {
+        tier: 'medium',
+        isMobile,
+        pixelRatio: Math.min(dpr, 1.0),
+        shadowMapSize: 512,
+        maxDustParticles: 40,
+        shadowsEnabled: true,
+        terrainSegments: 116,
+        splatRes: 384,
+        mountainWidthSegs: 14,
+        mountainHeightSegs: 7,
+        anisotropy: 2,
+        useNormalMaps: true,
+        fpFar: 335,
+        useSpotLight: true
+      };
+    }
+    return {
+      tier: 'high',
+      isMobile,
+      pixelRatio: Math.min(dpr, 2),
+      shadowMapSize: 2048,
+      maxDustParticles: 80,
+      shadowsEnabled: true,
+      terrainSegments: 192,
+      splatRes: 768,
+      mountainWidthSegs: 24,
+      mountainHeightSegs: 10,
+      anisotropy: 4,
+      useNormalMaps: true,
+      fpFar: 520,
+      useSpotLight: true
+    };
+  }
+
   private detectQuality(): QualityProfile {
     const isCoarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-    const isSmall = window.innerWidth < 820;
+    const isSmall = Math.min(window.innerWidth, window.innerHeight) < 820;
     const isMobile = isCoarse || isSmall;
-    const dpr = window.devicePixelRatio || 1;
-    return {
-      isMobile,
-      pixelRatio: Math.min(dpr, isMobile ? 1.5 : 2),
-      shadowMapSize: isMobile ? 1024 : 2048,
-      maxDustParticles: isMobile ? 42 : 80,
-      shadowsEnabled: true
-    };
+
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    const lowMem = typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 4;
+    const lowCores = typeof nav.hardwareConcurrency === 'number' && nav.hardwareConcurrency <= 4;
+
+    if (!isMobile) {
+      return this.buildProfile('high', false);
+    }
+    return this.buildProfile(lowMem || lowCores ? 'low' : 'medium', true);
+  }
+
+  onQualityChanged(cb: (profile: QualityProfile, reason: 'auto' | 'manual') => void): () => void {
+    this.qualityListeners.add(cb);
+    return () => this.qualityListeners.delete(cb);
+  }
+
+  setQualityTier(tier: QualityTier, reason: 'auto' | 'manual' = 'manual'): void {
+    if (reason === 'manual') {
+      this.manualQualityOverride = true;
+    }
+    if (this.quality.tier === tier) return;
+
+    const next = this.buildProfile(tier, this.quality.isMobile);
+    Object.assign(this.quality, next);
+
+    this.renderer.setPixelRatio(this.quality.pixelRatio);
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.shadowMap.enabled = this.quality.shadowsEnabled;
+    this.sunLight.castShadow = this.quality.shadowsEnabled;
+    this.renderer.toneMapping =
+      this.quality.tier === 'low' ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+    this.fpCamera.far = this.quality.fpFar;
+    this.fpCamera.updateProjectionMatrix();
+
+    if (this.scene.fog instanceof THREE.FogExp2 && this.quality.tier === 'low') {
+      this.scene.fog.density = Math.max(this.scene.fog.density, 0.0036);
+    }
+
+    for (const cb of this.qualityListeners) {
+      cb(this.quality, reason);
+    }
+  }
+
+  cycleQualityTier(): QualityTier {
+    const next: QualityTier =
+      this.quality.tier === 'low' ? 'medium' : this.quality.tier === 'medium' ? 'high' : 'low';
+    this.setQualityTier(next, 'manual');
+    return next;
   }
 
   private computeFrustumSize(): number {
@@ -382,13 +502,40 @@ export class Engine {
     this.starfield.position.set(pos.x, pos.y, pos.z);
   }
 
-  start(tick: (dt: number, now: number) => void): void {
+  start(tick: (dt: number, now: number) => void, isPlaying?: () => boolean): void {
     this.onTick = tick;
     this.lastTime = performance.now();
     const loop = (now: number) => {
       this.rafId = requestAnimationFrame(loop);
-      const dt = Math.min((now - this.lastTime) / 1000, 0.05);
+      const rawDt = Math.max(0.001, (now - this.lastTime) / 1000);
+      const dt = Math.min(rawDt, 0.05);
       this.lastTime = now;
+
+      // Rolling FPS tracker + automatic quality step-down for struggling low-end devices
+      this.fpsSamples++;
+      this.fpsAccumDt += rawDt;
+      if (this.fpsAccumDt >= 0.5) {
+        this._currentFps = Math.round(this.fpsSamples / this.fpsAccumDt);
+        const playing = isPlaying ? isPlaying() : true;
+        if (playing) {
+          this.warmupElapsed += this.fpsAccumDt;
+          if (!this.manualQualityOverride && this.warmupElapsed > 3.0 && this.quality.tier !== 'low') {
+            if (this._currentFps < 28) {
+              this.lowFpsDuration += this.fpsAccumDt;
+              if (this.lowFpsDuration >= 2.5) {
+                this.lowFpsDuration = 0;
+                const lower: QualityTier = this.quality.tier === 'high' ? 'medium' : 'low';
+                this.setQualityTier(lower, 'auto');
+              }
+            } else {
+              this.lowFpsDuration = Math.max(0, this.lowFpsDuration - this.fpsAccumDt * 0.5);
+            }
+          }
+        }
+        this.fpsSamples = 0;
+        this.fpsAccumDt = 0;
+      }
+
       this.onTick?.(dt, now);
       const activeCamera = this.cameraMode === 'first-person' ? this.fpCamera : this.camera;
       this.renderer.render(this.scene, activeCamera);

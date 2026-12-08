@@ -33,7 +33,8 @@
       #hud-zonda.hidden,
       #save-feedback.hidden,
       #btn-toggle-time.hidden,
-      #btn-toggle-fullscreen.hidden {
+      #btn-toggle-fullscreen.hidden,
+      #dev-fps-badge.hidden {
         display: none;
       }
 
@@ -335,6 +336,14 @@
             <span id="time-icon">☀️</span>
           </button>
           <button
+            id="btn-toggle-quality"
+            type="button"
+            title="Calidad gráfica"
+            class="bg-slate-900/80 hover:bg-slate-800 active:scale-95 backdrop-blur-md border border-slate-700/75 rounded-xl p-2 sm:p-2.5 text-xs font-semibold shadow-lg transition cursor-pointer"
+          >
+            <span id="quality-icon">⚡</span>
+          </button>
+          <button
             id="btn-toggle-camera"
             title="Cambiar vista (V)"
             class="bg-slate-900/80 hover:bg-slate-800 active:scale-95 backdrop-blur-md border border-slate-700/75 rounded-xl p-2 sm:p-2.5 text-xs font-semibold shadow-lg transition cursor-pointer"
@@ -398,6 +407,10 @@
         >
           <canvas id="minimap-canvas" width="108" height="108" class="block w-[84px] h-[84px] sm:w-[108px] sm:h-[108px] rounded-xl"></canvas>
         </div>
+        <div
+          id="dev-fps-badge"
+          class="hidden bg-slate-950/85 border border-emerald-400/50 rounded-lg px-2 py-0.5 text-[10px] font-mono text-emerald-300 shadow"
+        ></div>
       </div>
     </header>
 

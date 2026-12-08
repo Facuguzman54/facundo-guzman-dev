@@ -149,10 +149,13 @@ function bootstrap(): void {
     const audio = new AudioManager();
     const engine = new Engine(canvas);
     const collisions = new CollisionWorld();
-    const textures = new TextureFactory();
+    const textures = new TextureFactory({
+      anisotropy: engine.quality.anisotropy,
+      useNormalMaps: engine.quality.useNormalMaps
+    });
 
     // Build dirt-trail network first so Terrain bakes all packed trails & tire ruts into its splat-map
-    const terrain = new Terrain(engine.scene, textures, collisions);
+    const terrain = new Terrain(engine.scene, textures, collisions, engine.quality);
     const road = new RoadNetwork(engine.scene, terrain, collisions);
     road.build();
     terrain.build(road);
@@ -164,7 +167,12 @@ function bootstrap(): void {
     flora.build();
 
     // Entities & systems
-    const particles = new ParticleSystem(engine.scene, terrain, engine.quality.maxDustParticles);
+    const particles = new ParticleSystem(
+      engine.scene,
+      terrain,
+      engine.quality.maxDustParticles,
+      engine.quality.shadowsEnabled && !engine.quality.isMobile
+    );
     const bike = new BikeEntity(engine.scene, state, terrain, collisions, audio, events);
     const truck = new TomatoTruck(engine.scene, state, terrain, collisions, audio, events, road.ringCurve);
     const cody = new CodyAI(engine.scene, state, terrain, collisions, particles, audio, events);
@@ -269,6 +277,47 @@ function bootstrap(): void {
     }
     bindInstantTap(document.getElementById('btn-toggle-camera'), toggleCamera);
 
+    // Quality tier synchronization (blob shadows, SpotLight, quality button visual, auto-downgrade toast)
+    const qualityBtn = document.getElementById('btn-toggle-quality');
+    const qualityIcon = document.getElementById('quality-icon');
+    const syncQualityVisuals = () => {
+      const q = engine.quality;
+      const useBlob = !q.shadowsEnabled;
+      bike.setBlobShadowVisible(useBlob);
+      cody.setBlobShadowVisible(useBlob);
+      truck.setBlobShadowVisible(useBlob);
+      bike.setAllowSpotLight(q.useSpotLight);
+
+      if (qualityBtn && qualityIcon) {
+        const isLow = q.tier === 'low';
+        qualityIcon.textContent = isLow ? '⚡' : q.tier === 'medium' ? '⚙️' : '✨';
+        qualityBtn.title = `Calidad gráfica: ${q.tier.toUpperCase()}`;
+        qualityBtn.classList.toggle('border-amber-400/70', isLow);
+        qualityBtn.classList.toggle('border-slate-700/75', !isLow);
+      }
+    };
+    syncQualityVisuals();
+
+    engine.onQualityChanged((profile, reason) => {
+      syncQualityVisuals();
+      events.emit('toast:show', {
+        message: reason === 'auto' ? COPY.toasts.qualityAutoLow : COPY.toasts.qualityChanged(profile.tier),
+        accent: 'cyan'
+      });
+    });
+
+    bindInstantTap(qualityBtn, () => {
+      engine.cycleQualityTier();
+    });
+
+    // Dev-only live FPS + quality tier badge (eliminated in prod)
+    const devFpsBadge = document.getElementById('dev-fps-badge');
+    if (import.meta.env.DEV && devFpsBadge) {
+      devFpsBadge.classList.remove('hidden');
+    } else {
+      devFpsBadge?.remove();
+    }
+
     // Fullscreen toggle button & viewport resize sync
     const fullscreenBtn = document.getElementById('btn-toggle-fullscreen');
     if (isFullscreenSupported()) {
@@ -309,28 +358,37 @@ function bootstrap(): void {
     }
 
     // Main loop
-    engine.start((dt, now) => {
-      terrain.update(dt, now);
-      landmarks.update(now, state.zonda.intensity);
+    let lastDevFpsUpdate = 0;
+    engine.start(
+      (dt, now) => {
+        terrain.update(dt, now);
+        landmarks.update(now, state.zonda.intensity);
 
-      if (state.started) {
-        state.elapsedTime += dt;
-        truck.update(dt, now);
-        physics.update(dt, now, input.getSnapshot());
-        destructibles.update(dt);
-        easterEggs.update(dt, now);
-        weather.update(dt);
-        particles.update(dt);
+        if (state.started) {
+          state.elapsedTime += dt;
+          truck.update(dt, now);
+          physics.update(dt, now, input.getSnapshot());
+          destructibles.update(dt);
+          easterEggs.update(dt, now);
+          weather.update(dt);
+          particles.update(dt);
 
-        const distToCody = cody.update(dt, now);
-        engine.followBike(state.bike.pos, state.bike.heading, state.bike.pitch, state.bike.tilt, dt);
-        hud.update(cody.pos, distToCody);
-        minimap.render(state.bike.pos, state.bike.heading, cody.pos, truck.pos, truck.chasing);
-      } else {
-        // Gentle idle camera framing before pressing start
-        engine.followBike(state.bike.pos, state.bike.heading, state.bike.pitch, state.bike.tilt, dt);
-      }
-    });
+          const distToCody = cody.update(dt, now);
+          engine.followBike(state.bike.pos, state.bike.heading, state.bike.pitch, state.bike.tilt, dt);
+          hud.update(cody.pos, distToCody);
+          minimap.render(state.bike.pos, state.bike.heading, cody.pos, truck.pos, truck.chasing, now);
+        } else {
+          // Gentle idle camera framing before pressing start
+          engine.followBike(state.bike.pos, state.bike.heading, state.bike.pitch, state.bike.tilt, dt);
+        }
+
+        if (import.meta.env.DEV && devFpsBadge && now - lastDevFpsUpdate > 450) {
+          lastDevFpsUpdate = now;
+          devFpsBadge.textContent = `${engine.currentFps} FPS • ${engine.quality.tier.toUpperCase()} • DPR ${engine.quality.pixelRatio.toFixed(2)}`;
+        }
+      },
+      () => state.started
+    );
 
     // Reveal the scene smoothly once the first WebGL frame has rendered
     requestAnimationFrame(() => hideLoader());

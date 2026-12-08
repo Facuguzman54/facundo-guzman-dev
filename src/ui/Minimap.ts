@@ -2,10 +2,17 @@ import type * as THREE from 'three';
 import { WORLD_CONFIG } from '../config/world.config';
 import type { MinimapRoadPath } from '../world/RoadNetwork';
 
+/**
+ * Pre-renders the static map background (water, pier, mountain contours, and all dirt trails)
+ * once onto an offscreen canvas, then updates only the 3 dynamic markers at ~16 FPS.
+ */
 export class Minimap {
   private ctx: CanvasRenderingContext2D | null = null;
+  private staticLayer: HTMLCanvasElement | null = null;
   private width = 108;
   private height = 108;
+  private lastRenderTime = -1000;
+  private readonly minIntervalMs = 60;
 
   constructor(private roadPaths: MinimapRoadPath[]) {
     const canvas = document.getElementById('minimap-canvas') as HTMLCanvasElement | null;
@@ -13,6 +20,7 @@ export class Minimap {
       this.width = canvas.width;
       this.height = canvas.height;
       this.ctx = canvas.getContext('2d');
+      this.bakeStaticLayer();
     }
   }
 
@@ -23,17 +31,12 @@ export class Minimap {
     return [nx * this.width, nz * this.height];
   }
 
-  render(
-    bikePos: THREE.Vector3,
-    bikeHeading: number,
-    codyPos: THREE.Vector3,
-    truckPos: THREE.Vector3,
-    truckChasing: boolean
-  ): void {
-    const ctx = this.ctx;
+  private bakeStaticLayer(): void {
+    const off = document.createElement('canvas');
+    off.width = this.width;
+    off.height = this.height;
+    const ctx = off.getContext('2d');
     if (!ctx) return;
-
-    ctx.clearRect(0, 0, this.width, this.height);
 
     // Dark map base
     ctx.fillStyle = '#0f172a';
@@ -69,7 +72,7 @@ export class Minimap {
       ctx.stroke();
     }
 
-    // Draw dirt trails (huellas de tierra) in warm sandy ochre
+    // Dirt trails (huellas de tierra)
     const drawOrder: Array<MinimapRoadPath['kind']> = ['mountain_trail', 'avenue', 'access', 'roundabout', 'ring'];
     for (const kind of drawOrder) {
       for (const path of this.roadPaths) {
@@ -101,6 +104,29 @@ export class Minimap {
         }
         ctx.stroke();
       }
+    }
+
+    this.staticLayer = off;
+  }
+
+  render(
+    bikePos: THREE.Vector3,
+    bikeHeading: number,
+    codyPos: THREE.Vector3,
+    truckPos: THREE.Vector3,
+    truckChasing: boolean,
+    now = performance.now()
+  ): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+
+    if (now - this.lastRenderTime < this.minIntervalMs) return;
+    this.lastRenderTime = now;
+
+    if (this.staticLayer) {
+      ctx.drawImage(this.staticLayer, 0, 0);
+    } else {
+      ctx.clearRect(0, 0, this.width, this.height);
     }
 
     // Truck dot

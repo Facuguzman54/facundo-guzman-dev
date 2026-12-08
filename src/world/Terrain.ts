@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WORLD_CONFIG, type ZoneRect } from '../config/world.config';
+import type { QualityProfile } from '../core/Engine';
 import type { CollisionWorld } from '../physics/CollisionTypes';
 import type { RoadNetwork } from './RoadNetwork';
 import type { TextureFactory } from './TextureFactory';
@@ -48,7 +49,8 @@ export class Terrain {
   constructor(
     private scene: THREE.Scene,
     private textures: TextureFactory,
-    private collisions: CollisionWorld
+    private collisions: CollisionWorld,
+    private quality: QualityProfile
   ) {
     const p = WORLD_CONFIG.water.pier;
     this.pierBounds = {
@@ -252,7 +254,7 @@ export class Terrain {
    *  A = packed dirt trail (huella) weight
    */
   private createBiomeSplatTexture(road: RoadNetwork): { splat: THREE.DataTexture; rockMask: THREE.DataTexture } {
-    const res = 768;
+    const res = this.quality.splatRes;
     const data = new Uint8Array(res * res * 4);
     const rockData = new Uint8Array(res * res * 4);
     const half = WORLD_CONFIG.terrainSize * 0.5;
@@ -307,13 +309,13 @@ export class Terrain {
 
     const dirtRepeat = 44;
     dirtSet.map.repeat.set(dirtRepeat, dirtRepeat);
-    dirtSet.normalMap.repeat.set(dirtRepeat, dirtRepeat);
+    if (dirtSet.normalMap) dirtSet.normalMap.repeat.set(dirtRepeat, dirtRepeat);
 
     const groundGeo = new THREE.PlaneGeometry(
       WORLD_CONFIG.terrainSize,
       WORLD_CONFIG.terrainSize,
-      WORLD_CONFIG.terrainSegments,
-      WORLD_CONFIG.terrainSegments
+      this.quality.terrainSegments,
+      this.quality.terrainSegments
     );
     groundGeo.rotateX(-Math.PI / 2);
 
@@ -338,7 +340,7 @@ export class Terrain {
 
     const groundMat = new THREE.MeshStandardMaterial({
       map: dirtSet.map,
-      normalMap: dirtSet.normalMap,
+      normalMap: this.quality.useNormalMaps ? dirtSet.normalMap : null,
       normalScale: new THREE.Vector2(0.58, 0.58),
       roughness: 0.92,
       metalness: 0.0
@@ -346,9 +348,11 @@ export class Terrain {
 
     dirtSet.onUpgrade?.((newMap, newNor) => {
       newMap.repeat.set(dirtRepeat, dirtRepeat);
-      newNor.repeat.set(dirtRepeat, dirtRepeat);
       groundMat.map = newMap;
-      groundMat.normalMap = newNor;
+      if (this.quality.useNormalMaps && newNor) {
+        newNor.repeat.set(dirtRepeat, dirtRepeat);
+        groundMat.normalMap = newNor;
+      }
       groundMat.needsUpdate = true;
     });
     grassSet.onUpgrade?.((newMap) => {
@@ -443,14 +447,19 @@ export class Terrain {
     const wCfg = WORLD_CONFIG.water;
     const waterSet = this.textures.getSet('water');
     waterSet.map.repeat.set(10, 26);
-    waterSet.normalMap.repeat.set(10, 26);
+    if (waterSet.normalMap) waterSet.normalMap.repeat.set(10, 26);
     this.waterTexMap = waterSet.map;
-    this.waterTexNor = waterSet.normalMap;
+    this.waterTexNor = this.quality.useNormalMaps ? waterSet.normalMap : null;
 
-    const waterGeo = new THREE.PlaneGeometry(wCfg.waterWidth, wCfg.waterLength, 16, 36);
+    const waterGeo = new THREE.PlaneGeometry(
+      wCfg.waterWidth,
+      wCfg.waterLength,
+      this.quality.isMobile ? 6 : 16,
+      this.quality.isMobile ? 12 : 36
+    );
     const waterMat = new THREE.MeshStandardMaterial({
       map: waterSet.map,
-      normalMap: waterSet.normalMap,
+      normalMap: this.waterTexNor,
       normalScale: new THREE.Vector2(0.4, 0.4),
       color: 0x06b6d4,
       emissive: 0x0e7490,
@@ -592,7 +601,15 @@ export class Terrain {
     stretchX: number,
     seed: number
   ): THREE.BufferGeometry {
-    const geo = new THREE.SphereGeometry(1, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    const geo = new THREE.SphereGeometry(
+      1,
+      this.quality.mountainWidthSegs,
+      this.quality.mountainHeightSegs,
+      0,
+      Math.PI * 2,
+      0,
+      Math.PI * 0.5
+    );
     const pos = geo.attributes.position;
     const uv = geo.attributes.uv;
 

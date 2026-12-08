@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { PHYSICS_CONFIG } from '../config/physics.config';
 import type { Terrain } from '../world/Terrain';
 
-interface DustParticle {
-  mesh: THREE.Mesh;
+interface DustSlot {
+  active: boolean;
+  pos: THREE.Vector3;
   vel: THREE.Vector3;
   life: number;
   maxLife: number;
+  color: THREE.Color;
 }
 
 interface DebrisParticle {
@@ -18,14 +20,24 @@ interface DebrisParticle {
   radius: number;
 }
 
+/**
+ * Object-pooled InstancedMesh particle system:
+ * - All dust/Zonda particles share ONE InstancedMesh (1 draw call, zero per-particle
+ *   Material/Mesh allocations or GC pauses on low-end mobile phones).
+ */
 export class ParticleSystem {
-  private dust: DustParticle[] = [];
-  private debris: DebrisParticle[] = [];
+  private readonly dustSlots: DustSlot[] = [];
+  private readonly dustMesh: THREE.InstancedMesh;
+  private readonly dummy = new THREE.Object3D();
+  private activeDustCount = 0;
 
-  private dustGeo = new THREE.BoxGeometry(0.26, 0.26, 0.26);
+  private debris: DebrisParticle[] = [];
+  private readonly maxDebris = 28;
+  private readonly debrisShadows: boolean;
+
   private cactusChunkGeo = new THREE.CylinderGeometry(0.18, 0.24, 0.52, 6);
   private barrelPlankGeo = new THREE.BoxGeometry(0.18, 0.62, 0.14);
-  private tomatoGeo = new THREE.SphereGeometry(0.22, 8, 6);
+  private tomatoGeo = new THREE.SphereGeometry(0.22, 7, 5);
 
   private cactusChunkMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.65 });
   private barrelPlankMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 });
@@ -34,37 +46,85 @@ export class ParticleSystem {
   constructor(
     private scene: THREE.Scene,
     private terrain: Terrain,
-    private maxDust = 70
-  ) {}
+    private maxDust = 70,
+    debrisShadows = true
+  ) {
+    this.debrisShadows = debrisShadows;
+
+    const dustGeo = new THREE.BoxGeometry(0.26, 0.26, 0.26);
+    const dustMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false
+    });
+    this.dustMesh = new THREE.InstancedMesh(dustGeo, dustMat, this.maxDust);
+    this.dustMesh.frustumCulled = false;
+    this.dustMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+    const white = new THREE.Color(0xffffff);
+    this.dummy.scale.setScalar(0);
+    this.dummy.updateMatrix();
+
+    for (let i = 0; i < this.maxDust; i++) {
+      this.dustSlots.push({
+        active: false,
+        pos: new THREE.Vector3(),
+        vel: new THREE.Vector3(),
+        life: 0,
+        maxLife: 0.48,
+        color: new THREE.Color(0xffffff)
+      });
+      this.dustMesh.setMatrixAt(i, this.dummy.matrix);
+      this.dustMesh.setColorAt(i, white);
+    }
+    this.dustMesh.instanceMatrix.needsUpdate = true;
+    if (this.dustMesh.instanceColor) this.dustMesh.instanceColor.needsUpdate = true;
+    this.dustMesh.count = 0;
+    this.scene.add(this.dustMesh);
+  }
 
   spawnDust(origin: THREE.Vector3, colorHex: number, extraVel?: THREE.Vector3, maxLife = 0.48): void {
-    if (this.dust.length >= this.maxDust) return;
-    const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.8 });
-    const mesh = new THREE.Mesh(this.dustGeo, mat);
-    mesh.position.set(
-      origin.x + (Math.random() - 0.5) * 0.65,
-      origin.y + 0.25,
-      origin.z + (Math.random() - 0.5) * 0.65
-    );
-    this.scene.add(mesh);
+    for (let i = 0; i < this.maxDust; i++) {
+      const slot = this.dustSlots[i];
+      if (!slot.active) {
+        slot.active = true;
+        slot.pos.set(
+          origin.x + (Math.random() - 0.5) * 0.65,
+          origin.y + 0.25,
+          origin.z + (Math.random() - 0.5) * 0.65
+        );
+        slot.vel.set(
+          (Math.random() - 0.5) * 3,
+          1.4 + Math.random() * 2.4,
+          (Math.random() - 0.5) * 3
+        );
+        if (extraVel) slot.vel.add(extraVel);
+        slot.life = maxLife;
+        slot.maxLife = maxLife;
+        slot.color.setHex(colorHex);
+        this.activeDustCount++;
+        return;
+      }
+    }
+  }
 
-    const vel = new THREE.Vector3(
-      (Math.random() - 0.5) * 3,
-      1.4 + Math.random() * 2.4,
-      (Math.random() - 0.5) * 3
-    );
-    if (extraVel) vel.add(extraVel);
-
-    this.dust.push({ mesh, vel, life: maxLife, maxLife });
+  private pushDebris(p: DebrisParticle): void {
+    if (this.debris.length >= this.maxDebris) {
+      const oldest = this.debris.shift();
+      if (oldest) this.scene.remove(oldest.mesh);
+    }
+    this.scene.add(p.mesh);
+    this.debris.push(p);
   }
 
   spawnCactusBurst(x: number, y: number, z: number, impactVel: THREE.Vector3): void {
-    for (let i = 0; i < 6; i++) {
+    const count = this.debrisShadows ? 6 : 4;
+    for (let i = 0; i < count; i++) {
       const mesh = new THREE.Mesh(this.cactusChunkGeo, this.cactusChunkMat);
       mesh.position.set(x + (Math.random() - 0.5) * 0.5, y + 0.6 + Math.random() * 1.4, z + (Math.random() - 0.5) * 0.5);
-      mesh.castShadow = true;
-      this.scene.add(mesh);
-      this.debris.push({
+      mesh.castShadow = this.debrisShadows;
+      this.pushDebris({
         mesh,
         vel: new THREE.Vector3(
           impactVel.x * 0.55 + (Math.random() - 0.5) * 11,
@@ -72,22 +132,22 @@ export class ParticleSystem {
           impactVel.z * 0.55 + (Math.random() - 0.5) * 11
         ),
         rotVel: new THREE.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14),
-        life: 1.5,
+        life: 1.4,
         bounce: 0.35,
         radius: 0.2
       });
     }
     const origin = new THREE.Vector3(x, y + 0.8, z);
-    for (let i = 0; i < 5; i++) this.spawnDust(origin, 0x4ade80);
+    for (let i = 0; i < 4; i++) this.spawnDust(origin, 0x4ade80);
   }
 
   spawnBarrelBurst(x: number, y: number, z: number, impactVel: THREE.Vector3): void {
-    for (let i = 0; i < 6; i++) {
+    const count = this.debrisShadows ? 6 : 4;
+    for (let i = 0; i < count; i++) {
       const mesh = new THREE.Mesh(this.barrelPlankGeo, this.barrelPlankMat);
       mesh.position.set(x + (Math.random() - 0.5) * 0.5, y + 0.5 + Math.random() * 0.7, z + (Math.random() - 0.5) * 0.5);
-      mesh.castShadow = true;
-      this.scene.add(mesh);
-      this.debris.push({
+      mesh.castShadow = this.debrisShadows;
+      this.pushDebris({
         mesh,
         vel: new THREE.Vector3(
           impactVel.x * 0.5 + (Math.random() - 0.5) * 10,
@@ -95,26 +155,26 @@ export class ParticleSystem {
           impactVel.z * 0.5 + (Math.random() - 0.5) * 10
         ),
         rotVel: new THREE.Vector3((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16),
-        life: 1.5,
+        life: 1.4,
         bounce: 0.32,
         radius: 0.16
       });
     }
     const origin = new THREE.Vector3(x, y + 0.6, z);
-    for (let i = 0; i < 5; i++) this.spawnDust(origin, 0x7e22ce);
+    for (let i = 0; i < 4; i++) this.spawnDust(origin, 0x7e22ce);
   }
 
   spawnTomatoBurst(origin: THREE.Vector3, impactVel: THREE.Vector3): void {
-    for (let i = 0; i < 14; i++) {
+    const count = this.debrisShadows ? 14 : 8;
+    for (let i = 0; i < count; i++) {
       const mesh = new THREE.Mesh(this.tomatoGeo, this.tomatoMat);
       mesh.position.set(
         origin.x + (Math.random() - 0.5) * 1.4,
         origin.y + 1.8 + Math.random() * 1.0,
         origin.z + (Math.random() - 0.5) * 1.4
       );
-      mesh.castShadow = true;
-      this.scene.add(mesh);
-      this.debris.push({
+      mesh.castShadow = this.debrisShadows;
+      this.pushDebris({
         mesh,
         vel: new THREE.Vector3(
           impactVel.x * 0.45 + (Math.random() - 0.5) * 16,
@@ -122,7 +182,7 @@ export class ParticleSystem {
           impactVel.z * 0.45 + (Math.random() - 0.5) * 16
         ),
         rotVel: new THREE.Vector3(0, 0, 0),
-        life: 2.1,
+        life: 1.9,
         bounce: 0.45,
         radius: 0.18
       });
@@ -130,18 +190,32 @@ export class ParticleSystem {
   }
 
   update(dt: number): void {
-    for (let i = this.dust.length - 1; i >= 0; i--) {
-      const p = this.dust[i];
-      p.life -= dt;
-      p.mesh.position.addScaledVector(p.vel, dt);
-      const t = Math.max(0, p.life / p.maxLife);
-      (p.mesh.material as THREE.MeshBasicMaterial).opacity = t * 0.8;
-      p.mesh.scale.setScalar(1 + (1 - t) * 1.8);
-      if (p.life <= 0) {
-        this.scene.remove(p.mesh);
-        (p.mesh.material as THREE.Material).dispose();
-        this.dust.splice(i, 1);
+    // Update pooled dust InstancedMesh (1 draw call, zero allocations)
+    if (this.activeDustCount > 0 || this.dustMesh.count > 0) {
+      let renderIdx = 0;
+      for (let i = 0; i < this.maxDust; i++) {
+        const s = this.dustSlots[i];
+        if (!s.active) continue;
+        s.life -= dt;
+        if (s.life <= 0) {
+          s.active = false;
+          this.activeDustCount = Math.max(0, this.activeDustCount - 1);
+          continue;
+        }
+        s.pos.addScaledVector(s.vel, dt);
+        const t = s.life / s.maxLife;
+        // Smooth puff grow then shrink cleanly to 0 at end of life
+        const scale = t > 0.3 ? 1 + (1 - t) * 1.6 : (t / 0.3) * 2.1;
+        this.dummy.position.copy(s.pos);
+        this.dummy.scale.setScalar(scale);
+        this.dummy.updateMatrix();
+        this.dustMesh.setMatrixAt(renderIdx, this.dummy.matrix);
+        this.dustMesh.setColorAt(renderIdx, s.color);
+        renderIdx++;
       }
+      this.dustMesh.count = renderIdx;
+      this.dustMesh.instanceMatrix.needsUpdate = true;
+      if (this.dustMesh.instanceColor) this.dustMesh.instanceColor.needsUpdate = true;
     }
 
     for (let i = this.debris.length - 1; i >= 0; i--) {
