@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#020617" />
+    <title>Facu</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #020617;
+        color: #f1f5f9;
+      }
+
+      /* Hide JS-toggled modals & status badges before Tailwind loads without clobbering responsive utilities */
+      #error-fallback.hidden,
+      #victory-modal.hidden,
+      #welcome-modal.hidden,
+      #hud-shield.hidden,
+      #hud-zonda.hidden,
+      #save-feedback.hidden {
+        display: none;
+      }
+
+      #app-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        background: radial-gradient(circle at 50% 45%, #0f172a 0%, #020617 72%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        transition: opacity 0.35s ease;
+      }
+
+      #app-loader.fade-out {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .cody-loader-stage {
+        position: relative;
+        width: 124px;
+        height: 124px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .cody-loader-ring {
+        position: absolute;
+        inset: 0;
+        border-radius: 9999px;
+        border: 3px solid rgba(245, 158, 11, 0.16);
+        border-top-color: #f59e0b;
+        border-right-color: #fbbf24;
+        box-shadow: 0 0 28px rgba(245, 158, 11, 0.18), inset 0 0 18px rgba(245, 158, 11, 0.08);
+        animation: loader-spin 1.15s linear infinite;
+      }
+
+      .cody-loader-shadow {
+        position: absolute;
+        bottom: 20px;
+        width: 48px;
+        height: 10px;
+        border-radius: 9999px;
+        background: radial-gradient(ellipse at center, rgba(245, 158, 11, 0.42) 0%, rgba(245, 158, 11, 0) 72%);
+        animation: paw-pulse 0.72s ease-in-out infinite;
+      }
+
+      .cody-loader-svg {
+        position: relative;
+        width: 82px;
+        height: 82px;
+        overflow: visible;
+        animation: cody-bounce 0.72s ease-in-out infinite;
+        filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
+      }
+
+      .cody-loader-tail {
+        transform-box: fill-box;
+        transform-origin: 18% 82%;
+        animation: tail-wag 0.28s ease-in-out infinite alternate;
+      }
+
+      .cody-loader-caption {
+        margin: 0;
+        font-family: 'Orbitron', 'Inter', system-ui, -apple-system, sans-serif;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+        color: #cbd5e1;
+        animation: caption-pulse 1.5s ease-in-out infinite;
+      }
+
+      @keyframes caption-pulse {
+        0%,
+        100% {
+          opacity: 0.92;
+        }
+        50% {
+          opacity: 0.48;
+        }
+      }
+
+      @keyframes loader-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      @keyframes cody-bounce {
+        0%,
+        100% {
+          transform: translateY(2px) scaleY(0.97);
+        }
+        50% {
+          transform: translateY(-7px) scaleY(1.03);
+        }
+      }
+
+      @keyframes tail-wag {
+        0% {
+          transform: rotate(-18deg);
+        }
+        100% {
+          transform: rotate(22deg);
+        }
+      }
+
+      @keyframes paw-pulse {
+        0%,
+        100% {
+          opacity: 0.92;
+          transform: scale(1);
+        }
+        50% {
+          opacity: 0.55;
+          transform: scale(0.84);
+        }
+      }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Orbitron:wght@600;800;900&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-slate-950 text-slate-100 overflow-hidden select-none">
+    <!-- Preloader animado de Cody (elimina FOUC hasta el primer frame 3D) -->
+    <div id="app-loader" role="status" aria-live="polite" aria-label="Cargando">
+      <div class="cody-loader-stage">
+        <div class="cody-loader-ring" aria-hidden="true"></div>
+        <div class="cody-loader-shadow" aria-hidden="true"></div>
+        <svg class="cody-loader-svg" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <!-- Cola con punta blanca meneándose -->
+          <g class="cody-loader-tail">
+            <path d="M84 74 C96 66, 102 54, 98 44" stroke="#111827" stroke-width="9" stroke-linecap="round" />
+            <path d="M96 52 C99 48, 100 44, 98 41" stroke="#f8fafc" stroke-width="8" stroke-linecap="round" />
+          </g>
+          <!-- Cuerpo negro y pecho blanco -->
+          <rect x="34" y="62" width="52" height="28" rx="14" fill="#111827" stroke="#334155" stroke-width="1.5" />
+          <path d="M35 72 C35 65, 42 62, 50 62 L52 88 C42 88, 35 83, 35 72 Z" fill="#f8fafc" />
+          <!-- Patitas con guantes blancos -->
+          <rect x="40" y="83" width="9" height="14" rx="4.5" fill="#111827" />
+          <rect x="39" y="92" width="11" height="7" rx="3.5" fill="#f8fafc" />
+          <rect x="53" y="84" width="9" height="13" rx="4.5" fill="#111827" />
+          <rect x="52" y="92" width="11" height="7" rx="3.5" fill="#f8fafc" />
+          <rect x="69" y="83" width="9" height="14" rx="4.5" fill="#111827" />
+          <rect x="68" y="92" width="11" height="7" rx="3.5" fill="#f8fafc" />
+          <!-- Collar rojo + chapita dorada -->
+          <rect x="34" y="59" width="28" height="7" rx="3.5" fill="#ef4444" />
+          <circle cx="43" cy="68" r="3.4" fill="#fbbf24" stroke="#92400e" stroke-width="1" />
+          <!-- Cabeza + orejas negras -->
+          <ellipse cx="29" cy="48" rx="7" ry="13" transform="rotate(14 29 48)" fill="#0f172a" stroke="#334155" stroke-width="1.2" />
+          <ellipse cx="62" cy="46" rx="7" ry="13" transform="rotate(-16 62 46)" fill="#0f172a" stroke="#334155" stroke-width="1.2" />
+          <rect x="29" y="29" width="34" height="33" rx="15" fill="#111827" stroke="#334155" stroke-width="1.5" />
+          <!-- Mancha blanca en la frente (blaze) -->
+          <path d="M43 32 L49 32 L48 47 L44 47 Z" fill="#f8fafc" />
+          <!-- Hocico blanco + nariz + sonrisa -->
+          <ellipse cx="46" cy="52" rx="12" ry="9" fill="#f8fafc" />
+          <ellipse cx="46" cy="49" rx="4.4" ry="3.2" fill="#090d16" />
+          <path d="M42.5 54 Q46 57.5 49.5 54" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" fill="none" />
+          <ellipse cx="46" cy="57.4" rx="2.5" ry="2.2" fill="#fb7185" />
+          <!-- Ojitos brillantes -->
+          <circle cx="38" cy="43.5" r="2.7" fill="#020617" />
+          <circle cx="38.9" cy="42.5" r="0.95" fill="#ffffff" />
+          <circle cx="54" cy="43.5" r="2.7" fill="#020617" />
+          <circle cx="54.9" cy="42.5" r="0.95" fill="#ffffff" />
+        </svg>
+      </div>
+      <p class="cody-loader-caption">Cargando...</p>
+    </div>
+
+    <!-- Lienzo 3D -->
+    <canvas id="game-canvas" class="block w-full h-full"></canvas>
+
+    <!-- Fallback WebGL -->
+    <div
+      id="error-fallback"
+      class="fixed inset-0 bg-slate-950/95 z-50 hidden items-center justify-center p-6 text-center"
+    >
+      <div class="bg-slate-900 border border-red-500/50 rounded-3xl p-6 max-w-sm">
+        <h2 class="font-tech text-lg font-bold text-red-400 mb-2">No se pudo iniciar el 3D</h2>
+        <p id="error-fallback-msg" class="text-xs text-slate-300 mb-4">
+          Verificá que WebGL esté habilitado y recargá la página.
+        </p>
+        <button
+          id="btn-retry-error"
+          class="px-5 py-2.5 rounded-xl bg-red-600 text-white font-bold text-xs cursor-pointer"
+        >
+          Reintentar
+        </button>
+      </div>
+    </div>
+
+    <!-- Overlay de polvo del Viento Zonda -->
+    <div
+      id="zonda-overlay"
+      class="fixed inset-0 pointer-events-none z-10 opacity-0 transition-opacity duration-700"
+    ></div>
+
+    <!-- HUD Superior -->
+    <header
+      id="hud-top"
+      class="fixed top-0 left-0 right-0 safe-top p-2.5 sm:p-4 flex items-start justify-between gap-2 pointer-events-none z-20"
+    >
+      <!-- Izquierda: Progreso, Puntaje, Estado -->
+      <div class="flex flex-col gap-1.5 sm:gap-2 pointer-events-auto min-w-0">
+        <div
+          id="hud-stats-card"
+          class="bg-slate-900/80 backdrop-blur-md border border-slate-700/75 rounded-2xl px-3 py-1.5 sm:px-4 sm:py-2 shadow-xl flex items-center gap-2.5 sm:gap-4"
+        >
+          <div>
+            <div class="text-[9px] sm:text-[10px] uppercase tracking-wider text-amber-400 font-bold">
+              Cody 🐾
+            </div>
+            <div class="font-tech text-base sm:text-2xl font-bold text-amber-300 flex items-center gap-1.5">
+              <span class="inline-block w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+              <span id="hud-catches">0 / 6</span>
+            </div>
+          </div>
+          <div class="h-7 w-px bg-slate-700/80"></div>
+          <div>
+            <div class="text-[9px] sm:text-[10px] uppercase tracking-wider text-slate-400 font-bold">
+              Puntos
+            </div>
+            <div id="hud-score" class="font-tech text-base sm:text-2xl font-bold text-white">0</div>
+          </div>
+          <div class="h-7 w-px bg-slate-700/80 hidden sm:block"></div>
+          <div class="hidden sm:block">
+            <div class="text-[9px] sm:text-[10px] uppercase tracking-wider text-slate-400 font-bold">
+              Tiempo
+            </div>
+            <div id="hud-timer" class="font-tech text-xl font-bold text-slate-300">00:00</div>
+          </div>
+          <div class="h-7 w-px bg-slate-700/80 hidden md:block"></div>
+          <div class="hidden md:block">
+            <div class="text-[9px] sm:text-[10px] uppercase tracking-wider text-slate-400 font-bold">
+              Secretos
+            </div>
+            <div id="hud-secrets" class="font-tech text-xl font-bold text-fuchsia-300">0 / 4</div>
+          </div>
+        </div>
+
+        <!-- Badges dinámicos: superficie, velocidad, escudo, zonda -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <div
+            id="hud-surface"
+            class="bg-slate-900/80 backdrop-blur-md border border-slate-700/75 rounded-xl px-2.5 py-1 text-[10px] sm:text-xs font-tech font-bold tracking-wide text-slate-200 shadow-lg flex items-center gap-1.5"
+          >
+            <span id="surface-dot" class="w-2 h-2 rounded-full bg-amber-300"></span>
+            <span id="surface-label">HUELLA</span>
+            <span class="text-slate-500">•</span>
+            <span id="hud-speed" class="text-cyan-300">0 km/h</span>
+          </div>
+
+          <div
+            id="hud-shield"
+            class="hidden bg-cyan-950/90 backdrop-blur-md border border-cyan-400/70 rounded-xl px-2.5 py-1 text-[10px] sm:text-xs font-tech font-bold text-cyan-300 shadow-lg"
+          >
+            🛡️ ESCUDO
+          </div>
+
+          <div
+            id="hud-zonda"
+            class="hidden bg-amber-950/90 backdrop-blur-md border border-amber-400/70 rounded-xl px-2.5 py-1 text-[10px] sm:text-xs font-tech font-bold text-amber-300 shadow-lg animate-pulse"
+          >
+            💨 ZONDA
+          </div>
+        </div>
+
+        <!-- Toast dinámico -->
+        <div
+          id="hud-toast"
+          class="bg-slate-900/80 backdrop-blur-md border-l-4 border-amber-500 rounded-r-xl px-3 py-1.5 text-[11px] sm:text-sm text-slate-200 shadow-lg max-w-[235px] sm:max-w-md transition-all duration-300"
+        ></div>
+      </div>
+
+      <!-- Derecha: Acciones rápidas + Minimapa -->
+      <div class="flex flex-col items-end gap-2 pointer-events-auto">
+        <div id="hud-actions" class="flex items-center gap-1.5 sm:gap-2">
+          <button
+            id="btn-toggle-audio"
+            title="Sonido (M)"
+            class="bg-slate-900/80 hover:bg-slate-800 active:scale-95 backdrop-blur-md border border-slate-700/75 rounded-xl p-2 sm:p-2.5 text-xs font-semibold shadow-lg transition cursor-pointer"
+          >
+            <span id="audio-icon">🔊</span>
+          </button>
+          <button
+            id="btn-toggle-time"
+            title="Día / Atardecer (T)"
+            class="bg-slate-900/80 hover:bg-slate-800 active:scale-95 backdrop-blur-md border border-slate-700/75 rounded-xl p-2 sm:p-2.5 text-xs font-semibold shadow-lg transition cursor-pointer"
+          >
+            <span id="time-icon">☀️</span>
+          </button>
+          <button
+            id="btn-toggle-camera"
+            title="Cambiar vista (V)"
+            class="bg-slate-900/80 hover:bg-slate-800 active:scale-95 backdrop-blur-md border border-slate-700/75 rounded-xl p-2 sm:p-2.5 text-xs font-semibold shadow-lg transition cursor-pointer"
+          >
+            <span id="camera-icon">🏍️</span>
+          </button>
+          <button
+            id="btn-open-leaderboard"
+            title="Ranking"
+            class="bg-slate-900/80 hover:bg-slate-800 active:scale-95 backdrop-blur-md border border-slate-700/75 rounded-xl p-2 sm:px-3 sm:py-2.5 text-xs font-semibold flex items-center gap-1.5 shadow-lg transition cursor-pointer"
+          >
+            <svg class="w-4 h-4 text-amber-400" fill="currentColor" viewBox="0 0 20 20">
+              <path
+                d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"
+              />
+            </svg>
+            <span class="hidden sm:inline">Ranking</span>
+          </button>
+          <button
+            id="btn-reset-bike"
+            title="Reacomodar Moto (R)"
+            class="bg-slate-900/80 hover:bg-slate-800 active:scale-95 backdrop-blur-md border border-slate-700/75 rounded-xl p-2 sm:px-3 sm:py-2.5 text-xs font-semibold flex items-center gap-1.5 shadow-lg transition cursor-pointer"
+          >
+            <svg class="w-4 h-4 text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+              />
+            </svg>
+            <span class="hidden sm:inline">Reset</span>
+          </button>
+        </div>
+
+        <!-- Minimapa Radar -->
+        <div
+          id="minimap-box"
+          class="bg-slate-900/75 backdrop-blur-md border border-slate-700/75 rounded-2xl p-1.5 shadow-xl"
+        >
+          <canvas id="minimap-canvas" width="108" height="108" class="block w-[84px] h-[84px] sm:w-[108px] sm:h-[108px] rounded-xl"></canvas>
+        </div>
+      </div>
+    </header>
+
+    <!-- Brújula flotante hacia Cody -->
+    <div
+      id="compass-indicator"
+      class="fixed top-28 sm:top-20 left-1/2 -translate-x-1/2 pointer-events-none z-10 flex items-center gap-2 bg-slate-900/80 backdrop-blur-sm border border-amber-400/50 rounded-full px-3 py-1 text-[11px] sm:text-xs text-amber-300 shadow-md transition-opacity duration-300"
+    >
+      <span id="compass-arrow" class="inline-block font-bold text-sm transition-transform duration-75">➤</span>
+      <span id="compass-dist">Cody 🐾</span>
+    </div>
+
+    <!-- Firma sutil minimalista -->
+    <div
+      id="brand-signature"
+      class="fixed top-2 left-1/2 -translate-x-1/2 pointer-events-none z-10 text-[9px] font-tech tracking-[0.28em] uppercase text-slate-200/40 hidden md:block"
+    ></div>
+
+    <!-- Ayuda teclado compacta en escritorio (pegada al borde inferior para no tapar el tablero XR) -->
+    <div
+      id="desktop-hints"
+      class="fixed bottom-1.5 left-1/2 -translate-x-1/2 pointer-events-none z-20 hidden lg:flex items-center gap-1.5 bg-slate-900/55 backdrop-blur-sm border border-slate-700/50 rounded-full px-3 py-1 text-[10px] text-slate-300/80"
+    >
+      <kbd class="px-1.5 py-0.5 bg-slate-800/80 border border-slate-600/70 rounded text-[9px] font-mono text-slate-200">WASD</kbd>
+      <span>Manejar</span>
+      <span class="text-slate-500">•</span>
+      <kbd class="px-1.5 py-0.5 bg-slate-800/80 border border-slate-600/70 rounded text-[9px] font-mono text-slate-200">ESPACIO</kbd>
+      <span>Saltar</span>
+      <span class="text-slate-500">•</span>
+      <kbd class="px-1.5 py-0.5 bg-slate-800/80 border border-slate-600/70 rounded text-[9px] font-mono text-slate-200">SHIFT</kbd>
+      <span>Turbo</span>
+      <span class="text-slate-500">•</span>
+      <kbd class="px-1.5 py-0.5 bg-slate-800/80 border border-slate-600/70 rounded text-[9px] font-mono text-slate-200">V</kbd>
+      <span>Vista</span>
+      <span class="text-slate-500">•</span>
+      <kbd class="px-1.5 py-0.5 bg-slate-800/80 border border-slate-600/70 rounded text-[9px] font-mono text-slate-200">R</kbd>
+      <span>Reset</span>
+    </div>
+
+    <!-- Controles Inferiores -->
+    <div
+      id="controls-layer"
+      class="fixed bottom-3 sm:bottom-4 left-3 right-3 sm:left-4 sm:right-4 safe-bottom flex items-end justify-between pointer-events-none z-20"
+    >
+      <!-- Joystick Virtual -->
+      <div
+        id="joystick-zone"
+        class="touch-control w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-slate-900/55 backdrop-blur-md border-2 border-slate-500/40 relative pointer-events-auto flex items-center justify-center shadow-2xl"
+      >
+        <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-full border border-slate-400/25 pointer-events-none"></div>
+        <div
+          id="joystick-knob"
+          class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-br from-red-500 to-rose-600 border-2 border-white/80 shadow-lg absolute pointer-events-none transition-transform duration-75"
+        ></div>
+      </div>
+
+      <!-- Botones Táctiles Multitouch -->
+      <div id="touch-action-buttons" class="touch-control flex items-end gap-2 sm:gap-3 pointer-events-auto">
+        <div class="flex flex-col gap-2">
+          <button
+            id="btn-jump"
+            class="arcade-btn w-15 h-13 sm:w-20 sm:h-16 rounded-2xl bg-gradient-to-b from-amber-400 to-orange-500 border-2 border-amber-200/80 text-slate-950 font-tech font-black text-[11px] sm:text-sm flex flex-col items-center justify-center cursor-pointer"
+          >
+            <span>SALTO</span>
+          </button>
+          <button
+            id="btn-brake"
+            class="arcade-btn w-15 h-13 sm:w-20 sm:h-16 rounded-2xl bg-gradient-to-b from-slate-700 to-slate-800 border-2 border-slate-500/80 text-white font-tech font-bold text-[11px] sm:text-sm flex flex-col items-center justify-center cursor-pointer"
+          >
+            <span>REV</span>
+          </button>
+        </div>
+        <button
+          id="btn-gas"
+          class="arcade-btn w-18 h-28 sm:w-24 sm:h-34 rounded-3xl bg-gradient-to-b from-emerald-400 to-emerald-600 border-2 border-emerald-200/80 text-slate-950 font-tech font-black text-sm sm:text-base flex flex-col items-center justify-center cursor-pointer"
+        >
+          <span>GAS</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Modal de Bienvenida Minimalista -->
+    <div
+      id="welcome-modal"
+      class="fixed inset-0 bg-slate-950/75 backdrop-blur-md z-50 flex items-center justify-center p-4"
+    >
+      <div
+        class="bg-slate-900/95 border border-slate-700/90 rounded-3xl max-w-sm w-full p-6 sm:p-8 shadow-2xl text-center relative overflow-hidden"
+      >
+        <div class="absolute -top-20 -right-20 w-44 h-44 bg-red-600/20 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute -bottom-20 -left-20 w-44 h-44 bg-amber-500/15 rounded-full blur-3xl pointer-events-none"></div>
+
+        <h1 id="welcome-title" class="font-tech text-2xl sm:text-3xl font-black text-white mb-2"></h1>
+        <p id="welcome-subtitle" class="text-slate-300 text-sm leading-relaxed mb-6"></p>
+
+        <button
+          id="btn-start-game"
+          class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-red-600 to-rose-500 hover:from-red-500 hover:to-rose-400 text-white font-tech font-bold text-sm sm:text-base tracking-wide shadow-lg shadow-red-600/30 active:scale-95 transition cursor-pointer"
+        ></button>
+
+        <div id="welcome-rotate-hint" class="rotate-hint-banner" role="note">
+          <svg
+            class="rotate-hint-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="7" y="3.5" width="10" height="17" rx="2.2" />
+            <line x1="10.5" y1="6.2" x2="13.5" y2="6.2" stroke-width="1.4" opacity="0.65" />
+            <line x1="10" y1="17.8" x2="14" y2="17.8" stroke-width="1.5" />
+          </svg>
+          <span id="welcome-rotate-text"></span>
+        </div>
+
+        <p id="welcome-signature" class="mt-4 text-[11px] font-tech tracking-[0.2em] uppercase text-slate-500"></p>
+      </div>
+    </div>
+
+    <!-- Modal de Ranking / Fin de Recorrido -->
+    <div
+      id="victory-modal"
+      class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-50 hidden items-center justify-center p-4"
+    >
+      <div
+        class="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-5 sm:p-7 shadow-2xl relative max-h-[90vh] flex flex-col"
+      >
+        <div class="text-center mb-4">
+          <div
+            id="modal-badge"
+            class="inline-block px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-bold mb-2"
+          ></div>
+          <h2 id="modal-title" class="font-tech text-xl sm:text-2xl font-bold text-white"></h2>
+          <p class="text-slate-300 text-xs sm:text-sm mt-1">
+            Puntaje:
+            <span id="final-score-display" class="font-tech font-bold text-amber-400 text-base">0</span>
+            • Tiempo:
+            <span id="final-time-display" class="font-tech text-cyan-400">00:00</span>
+          </p>
+        </div>
+
+        <!-- Formulario Guardar Puntaje (máx 10 chars) -->
+        <div id="save-score-box" class="bg-slate-800/80 border border-slate-700 rounded-2xl p-3.5 mb-4">
+          <label for="player-name-input" class="block text-xs font-semibold text-slate-300 mb-1.5">
+            Tu nombre (máx. 10 caracteres):
+          </label>
+          <div class="flex gap-2">
+            <input
+              id="player-name-input"
+              type="text"
+              maxlength="10"
+              autocomplete="nickname"
+              placeholder="Ej: Facu"
+              class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-red-500"
+            />
+            <button
+              id="btn-save-score"
+              class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 active:scale-95 text-white font-bold text-xs sm:text-sm transition cursor-pointer shrink-0"
+            >
+              Guardar
+            </button>
+          </div>
+          <p id="save-feedback" class="text-xs text-emerald-400 mt-1.5 hidden"></p>
+        </div>
+
+        <!-- Ranking -->
+        <div class="flex-1 overflow-y-auto bg-slate-950/60 border border-slate-800 rounded-2xl p-3 mb-4 min-h-[160px]">
+          <div
+            class="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-400 font-bold pb-2 border-b border-slate-800 px-2"
+          >
+            <span>Jugador</span>
+            <span>Puntos</span>
+          </div>
+          <div id="leaderboard-list" class="divide-y divide-slate-800/70 text-sm"></div>
+        </div>
+
+        <!-- Botones -->
+        <div class="flex gap-2">
+          <button
+            id="btn-close-victory"
+            class="flex-1 py-3 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-600 text-slate-200 font-bold text-xs sm:text-sm transition cursor-pointer"
+          >
+            Seguir explorando
+          </button>
+          <button
+            id="btn-new-run"
+            class="py-3 px-4 rounded-2xl bg-red-600/90 hover:bg-red-500 active:scale-95 text-white font-bold text-xs sm:text-sm transition cursor-pointer"
+          >
+            Nueva vuelta
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

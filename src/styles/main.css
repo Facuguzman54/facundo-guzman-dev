@@ -1,0 +1,179 @@
+@import "tailwindcss";
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #0f172a;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  touch-action: none;
+}
+
+.font-tech {
+  font-family: 'Orbitron', sans-serif;
+}
+
+.safe-top {
+  padding-top: max(0.65rem, env(safe-area-inset-top));
+}
+
+.safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.arcade-btn {
+  transition: transform 0.08s ease, filter 0.08s ease;
+  box-shadow: 0 5px 0 rgba(15, 23, 42, 0.85), 0 10px 20px rgba(0, 0, 0, 0.45);
+}
+
+.arcade-btn:active,
+.arcade-btn.pressed {
+  transform: translateY(4px) scale(0.96);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.85), 0 4px 10px rgba(0, 0, 0, 0.45);
+  filter: brightness(1.15);
+}
+
+#zonda-overlay {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(245, 158, 11, 0.04) 20%,
+    rgba(217, 119, 6, 0.34) 100%
+  );
+}
+
+/* En escritorio sin pantalla táctil, atenuamos o dejamos compactos los controles touch */
+@media (hover: hover) and (pointer: fine) and (min-width: 900px) {
+  .touch-control {
+    opacity: 0.4;
+    transform: scale(0.86);
+    transform-origin: bottom;
+    transition: opacity 0.2s ease;
+  }
+  .touch-control:hover {
+    opacity: 0.95;
+  }
+}
+
+/* En celular horizontal, bajamos la opacidad del HUD y controles táctiles para despejar la vista 3D
+   manteniendo las alertas (#hud-toast, #hud-shield, #hud-zonda) al 100% de opacidad */
+@media (orientation: landscape) and (max-height: 540px) {
+  #hud-stats-card,
+  #hud-surface,
+  #hud-actions,
+  #minimap-box,
+  #compass-indicator,
+  #joystick-zone,
+  #touch-action-buttons {
+    opacity: 0.48;
+    transition: opacity 0.2s ease;
+  }
+
+  #hud-stats-card:active,
+  #hud-surface:active,
+  #hud-actions:active,
+  #minimap-box:active,
+  #joystick-zone:active,
+  #touch-action-buttons:active,
+  #touch-action-buttons:has(.pressed) {
+    opacity: 0.85;
+  }
+
+  #hud-stats-card {
+    padding: 0.3rem 0.65rem;
+    gap: 0.6rem;
+  }
+
+  #minimap-box {
+    padding: 0.25rem;
+    transform: scale(0.86);
+    transform-origin: top right;
+  }
+
+  #joystick-zone {
+    transform: scale(0.86);
+    transform-origin: bottom left;
+  }
+
+  #touch-action-buttons {
+    transform: scale(0.86);
+    transform-origin: bottom right;
+  }
+}
+
+/* Sugerencia sutil para rotar el celular en pantallas verticales */
+.rotate-hint-banner {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  margin-top: 0.875rem;
+  padding: 0.5rem 0.85rem;
+  border-radius: 1rem;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(251, 191, 36, 0.28);
+  color: #fde68a;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.rotate-hint-icon {
+  width: 1.2rem;
+  height: 1.2rem;
+  flex-shrink: 0;
+  color: #fbbf24;
+  transform-origin: center;
+  animation: phone-tilt 2.8s ease-in-out infinite;
+}
+
+@media (orientation: portrait) and (max-width: 920px) {
+  .rotate-hint-banner {
+    display: flex;
+  }
+}
+
+@keyframes phone-tilt {
+  0%,
+  18% {
+    transform: rotate(0deg);
+  }
+  42%,
+  72% {
+    transform: rotate(-90deg);
+  }
+  92%,
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rotate-hint-icon {
+    animation: none;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.5);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.4);
+  border-radius: 9999px;
+}

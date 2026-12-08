@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.vercel/
+.env
+.env.local
+*.log
+prototipo_facu_moto_enduro_san_juan_cody_3d.html
+recursos_three_js_para_agente.md
