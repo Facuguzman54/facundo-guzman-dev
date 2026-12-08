@@ -526,9 +526,10 @@
       class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-50 hidden items-center justify-center p-4"
     >
       <div
-        class="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-5 sm:p-7 shadow-2xl relative max-h-[90vh] flex flex-col"
+        id="victory-card"
+        class="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-5 sm:p-7 shadow-2xl relative max-h-[92dvh] overflow-hidden flex flex-col"
       >
-        <div class="text-center mb-4">
+        <div id="victory-header" class="shrink-0 text-center mb-4">
           <div
             id="modal-badge"
             class="inline-block px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-bold mb-2"
@@ -543,7 +544,7 @@
         </div>
 
         <!-- Formulario Guardar Puntaje (máx 10 chars) -->
-        <div id="save-score-box" class="bg-slate-800/80 border border-slate-700 rounded-2xl p-3.5 mb-4">
+        <div id="save-score-box" class="shrink-0 bg-slate-800/80 border border-slate-700 rounded-2xl p-3.5 mb-4">
           <label for="player-name-input" class="block text-xs font-semibold text-slate-300 mb-1.5">
             Tu nombre (máx. 10 caracteres):
           </label>
@@ -567,7 +568,10 @@
         </div>
 
         <!-- Ranking -->
-        <div class="flex-1 overflow-y-auto bg-slate-950/60 border border-slate-800 rounded-2xl p-3 mb-4 min-h-[160px]">
+        <div
+          id="leaderboard-scroll"
+          class="flex-1 min-h-0 overflow-y-auto bg-slate-950/60 border border-slate-800 rounded-2xl p-3 mb-4"
+        >
           <div
             class="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-400 font-bold pb-2 border-b border-slate-800 px-2"
           >
@@ -578,7 +582,7 @@
         </div>
 
         <!-- Botones -->
-        <div class="flex gap-2">
+        <div id="victory-actions" class="shrink-0 flex gap-2">
           <button
             id="btn-close-victory"
             class="flex-1 py-3 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-600 text-slate-200 font-bold text-xs sm:text-sm transition cursor-pointer"

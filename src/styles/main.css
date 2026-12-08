@@ -53,6 +53,25 @@ body {
   );
 }
 
+#hud-actions button,
+#victory-actions button,
+#btn-save-score,
+#btn-start-game {
+  touch-action: manipulation;
+}
+
+#leaderboard-scroll {
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+#player-name-input {
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: manipulation;
+}
+
 /* En escritorio sin pantalla táctil, atenuamos o dejamos compactos los controles touch */
 @media (hover: hover) and (pointer: fine) and (min-width: 900px) {
   .touch-control {
@@ -109,6 +128,93 @@ body {
   #touch-action-buttons {
     transform: scale(0.86);
     transform-origin: bottom right;
+  }
+
+  /* Modal de Ranking en celular horizontal: grilla de 2 columnas sin recortes verticales */
+  #victory-modal {
+    padding: 0.5rem;
+  }
+
+  #victory-card {
+    max-width: min(94vw, 680px);
+    max-height: 92dvh;
+    padding: 0.85rem 1rem;
+    display: grid;
+    grid-template-columns: 1.05fr 1fr;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    gap: 0.5rem 0.85rem;
+    align-items: stretch;
+  }
+
+  #victory-header {
+    grid-column: 1;
+    grid-row: 1;
+    margin-bottom: 0;
+    text-align: left;
+  }
+
+  #victory-header #modal-badge {
+    margin-bottom: 0.25rem;
+    padding: 0.125rem 0.625rem;
+    font-size: 0.65rem;
+  }
+
+  #victory-header #modal-title {
+    font-size: 1.05rem;
+    line-height: 1.2;
+  }
+
+  #victory-header p {
+    margin-top: 0.2rem;
+    font-size: 0.75rem;
+  }
+
+  #save-score-box {
+    grid-column: 1;
+    grid-row: 2;
+    margin-bottom: 0;
+    padding: 0.6rem 0.75rem;
+  }
+
+  #save-score-box label {
+    margin-bottom: 0.3rem;
+    font-size: 0.7rem;
+  }
+
+  #player-name-input {
+    padding: 0.4rem 0.65rem;
+    font-size: 0.8rem;
+  }
+
+  #btn-save-score {
+    padding: 0.4rem 0.8rem;
+    font-size: 0.75rem;
+  }
+
+  #save-feedback {
+    margin-top: 0.25rem;
+    font-size: 0.7rem;
+  }
+
+  #leaderboard-scroll {
+    grid-column: 2;
+    grid-row: 1 / 4;
+    margin-bottom: 0;
+    min-height: 0;
+    height: 100%;
+    padding: 0.6rem 0.75rem;
+  }
+
+  #victory-actions {
+    grid-column: 1;
+    grid-row: 3;
+    align-self: end;
+  }
+
+  #victory-actions button {
+    padding: 0.55rem 0.75rem;
+    font-size: 0.75rem;
+    white-space: nowrap;
   }
 }
 

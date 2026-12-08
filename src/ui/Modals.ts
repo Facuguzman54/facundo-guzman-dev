@@ -11,6 +11,72 @@ export interface ModalActions {
   onContinueExploring?: () => void;
 }
 
+export interface InstantTapOptions {
+  requireActivation?: boolean;
+}
+
+export function bindInstantTap(
+  el: HTMLElement | null,
+  handler: () => void,
+  options?: InstantTapOptions
+): void {
+  if (!el) return;
+  const requireActivation = options?.requireActivation ?? false;
+  let lastPointerTime = -Infinity;
+  let activePointerId: number | null = null;
+  let deferredOnUp = false;
+
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    activePointerId = e.pointerId;
+
+    if (requireActivation && e.pointerType !== 'mouse') {
+      deferredOnUp = true;
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unavailable
+      }
+      return;
+    }
+
+    deferredOnUp = false;
+    lastPointerTime = performance.now();
+    handler();
+  });
+
+  el.addEventListener('pointerup', (e) => {
+    if (activePointerId !== e.pointerId) return;
+    activePointerId = null;
+    lastPointerTime = performance.now();
+    if (deferredOnUp) {
+      deferredOnUp = false;
+      e.preventDefault();
+      e.stopPropagation();
+      handler();
+    }
+  });
+
+  el.addEventListener('pointercancel', (e) => {
+    if (activePointerId !== e.pointerId) return;
+    activePointerId = null;
+    if (!deferredOnUp) {
+      lastPointerTime = performance.now();
+    }
+    deferredOnUp = false;
+  });
+
+  el.addEventListener('click', (e) => {
+    if (performance.now() - lastPointerTime < 450) {
+      e.preventDefault();
+      return;
+    }
+    handler();
+  });
+}
+
 export class Modals {
   private welcomeModal = document.getElementById('welcome-modal')!;
   private victoryModal = document.getElementById('victory-modal')!;
@@ -58,22 +124,22 @@ export class Modals {
       this.actions.onStartGame();
     });
 
-    document.getElementById('btn-open-leaderboard')?.addEventListener('click', () => {
+    bindInstantTap(document.getElementById('btn-open-leaderboard'), () => {
       void this.openLeaderboard(this.state.missionCompleted);
     });
 
-    document.getElementById('btn-close-victory')?.addEventListener('click', () => {
+    bindInstantTap(document.getElementById('btn-close-victory'), () => {
       this.closeLeaderboard();
       this.actions.onContinueExploring?.();
     });
 
-    document.getElementById('btn-new-run')?.addEventListener('click', () => {
+    bindInstantTap(document.getElementById('btn-new-run'), () => {
       this.closeLeaderboard();
       this.resetSaveUI();
       this.actions.onNewRun();
     });
 
-    this.saveBtn.addEventListener('click', () => {
+    bindInstantTap(this.saveBtn, () => {
       void this.handleSaveScore();
     });
 
@@ -112,12 +178,14 @@ export class Modals {
   }
 
   closeLeaderboard(): void {
+    this.nameInput.blur();
     this.victoryModal.classList.add('hidden');
     this.victoryModal.classList.remove('flex');
   }
 
   private async handleSaveScore(): Promise<void> {
-    if (this.state.scoreSavedForRun) return;
+    if (this.state.scoreSavedForRun || this.saveBtn.disabled) return;
+    this.nameInput.blur();
     this.saveBtn.disabled = true;
     this.saveBtn.classList.add('opacity-50');
     this.saveFeedback.textContent = COPY.modals.savingFeedback;

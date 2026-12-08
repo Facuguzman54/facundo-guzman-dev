@@ -17,7 +17,7 @@ import { VehiclePhysics } from './physics/VehiclePhysics';
 import { LeaderboardService } from './services/LeaderboardService';
 import { HUD } from './ui/HUD';
 import { Minimap } from './ui/Minimap';
-import { Modals } from './ui/Modals';
+import { bindInstantTap, Modals } from './ui/Modals';
 import { FloraInstanced } from './world/FloraInstanced';
 import { Landmarks } from './world/Landmarks';
 import { RoadNetwork } from './world/RoadNetwork';
@@ -261,13 +261,13 @@ function bootstrap(): void {
       onToggleNightDev: import.meta.env.DEV ? () => { weather.toggleNightDev(); } : undefined
     });
 
-    document.getElementById('btn-reset-bike')?.addEventListener('click', () => bike.resetPosition());
-    document.getElementById('btn-toggle-audio')?.addEventListener('click', toggleMute);
+    bindInstantTap(document.getElementById('btn-reset-bike'), () => bike.resetPosition());
+    bindInstantTap(document.getElementById('btn-toggle-audio'), toggleMute);
     if (import.meta.env.DEV) {
       timeBtn?.classList.remove('hidden');
-      timeBtn?.addEventListener('click', () => weather.toggleTimeOfDay());
+      bindInstantTap(timeBtn, () => weather.toggleTimeOfDay());
     }
-    document.getElementById('btn-toggle-camera')?.addEventListener('click', toggleCamera);
+    bindInstantTap(document.getElementById('btn-toggle-camera'), toggleCamera);
 
     // Fullscreen toggle button & viewport resize sync
     const fullscreenBtn = document.getElementById('btn-toggle-fullscreen');
@@ -290,7 +290,7 @@ function bootstrap(): void {
         fullscreenPath?.setAttribute('d', active ? FS_EXIT_PATH : FS_ENTER_PATH);
       };
 
-      fullscreenBtn?.addEventListener('click', toggleFullscreen);
+      bindInstantTap(fullscreenBtn, toggleFullscreen, { requireActivation: true });
       syncFullscreenButton();
 
       let fsResizeTimer: number | undefined;
