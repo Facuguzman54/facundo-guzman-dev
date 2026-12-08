@@ -73,7 +73,8 @@ export class Engine {
   }
 
   constructor(canvas: HTMLCanvasElement) {
-    this.quality = this.detectQuality();
+    const tempCanvas = canvas;
+    this.quality = this.detectQuality(tempCanvas);
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -89,6 +90,9 @@ export class Engine {
     this.renderer.toneMapping =
       this.quality.tier === 'low' ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
+
+    // Refine tier immediately using the real WebGL GPU renderer string & limits (before world builds!)
+    this.refineQualityWithWebGL();
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0ea5e9);
@@ -242,19 +246,61 @@ export class Engine {
     };
   }
 
-  private detectQuality(): QualityProfile {
+  private detectQuality(_canvas?: HTMLCanvasElement): QualityProfile {
     const isCoarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
     const isSmall = Math.min(window.innerWidth, window.innerHeight) < 820;
     const isMobile = isCoarse || isSmall;
+
+    // Respect previously auto-downgraded tier on this device so reloads boot fast right away
+    try {
+      const saved = localStorage.getItem('facu_auto_quality_v1');
+      if (saved === 'low' || saved === 'medium') {
+        return this.buildProfile(saved, isMobile);
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
 
     const nav = navigator as Navigator & { deviceMemory?: number };
     const lowMem = typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 4;
     const lowCores = typeof nav.hardwareConcurrency === 'number' && nav.hardwareConcurrency <= 4;
 
     if (!isMobile) {
-      return this.buildProfile('high', false);
+      return this.buildProfile(lowMem && lowCores ? 'medium' : 'high', false);
     }
     return this.buildProfile(lowMem || lowCores ? 'low' : 'medium', true);
+  }
+
+  /**
+   * Inspects the real WebGL GPU renderer string & texture limits so budget Android GPUs
+   * (PowerVR GE8xxx, Mali-G31/G52/G57/T-series, Adreno 3xx/4xx/5xx/610-619, SwiftShader)
+   * automatically start on the optimal LOW profile without needing any user toggle.
+   */
+  private refineQualityWithWebGL(): void {
+    const gl = this.renderer.getContext();
+    let gpuName = '';
+    try {
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      if (dbg) {
+        gpuName = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '');
+      }
+    } catch {
+      // Extension blocked on privacy-hardened browsers
+    }
+
+    const maxTexSize = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096);
+    const lowGpuPattern =
+      /(powervr|rogue|mali-4|mali-t|mali-g31|mali-g51|mali-g52|mali-g57|adreno\s*\(tm\)\s*(3|4|5|610|612|616|618|619)|adreno\s*(3|4|5|610|612|616|618|619)|swiftshader|llvmpipe|software|angle.*basic)/i;
+
+    const isBudgetGpu = lowGpuPattern.test(gpuName) || maxTexSize <= 4096;
+    if (isBudgetGpu && this.quality.tier !== 'low') {
+      const next = this.buildProfile('low', this.quality.isMobile);
+      Object.assign(this.quality, next);
+      this.renderer.setPixelRatio(this.quality.pixelRatio);
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+      this.renderer.shadowMap.enabled = false;
+      this.renderer.toneMapping = THREE.NoToneMapping;
+    }
   }
 
   onQualityChanged(cb: (profile: QualityProfile, reason: 'auto' | 'manual') => void): () => void {
@@ -282,6 +328,14 @@ export class Engine {
 
     if (this.scene.fog instanceof THREE.FogExp2 && this.quality.tier === 'low') {
       this.scene.fog.density = Math.max(this.scene.fog.density, 0.0036);
+    }
+
+    if (reason === 'auto') {
+      try {
+        localStorage.setItem('facu_auto_quality_v1', tier);
+      } catch {
+        // Ignore storage restrictions
+      }
     }
 
     for (const cb of this.qualityListeners) {
@@ -519,10 +573,10 @@ export class Engine {
         const playing = isPlaying ? isPlaying() : true;
         if (playing) {
           this.warmupElapsed += this.fpsAccumDt;
-          if (!this.manualQualityOverride && this.warmupElapsed > 3.0 && this.quality.tier !== 'low') {
-            if (this._currentFps < 28) {
+          if (!this.manualQualityOverride && this.warmupElapsed > 2.5 && this.quality.tier !== 'low') {
+            if (this._currentFps < 30) {
               this.lowFpsDuration += this.fpsAccumDt;
-              if (this.lowFpsDuration >= 2.5) {
+              if (this.lowFpsDuration >= 2.0) {
                 this.lowFpsDuration = 0;
                 const lower: QualityTier = this.quality.tier === 'high' ? 'medium' : 'low';
                 this.setQualityTier(lower, 'auto');

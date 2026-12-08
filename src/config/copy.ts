@@ -45,13 +45,6 @@ export const COPY = {
     timeNight: '🌙 Cayó la noche...',
     cameraFirstPerson: '🏍️ Vista primera persona',
     cameraIsometric: '🎥 Vista isométrica',
-    qualityAutoLow: '⚡ Modo rendimiento activado automáticamente',
-    qualityChanged: (tier: 'high' | 'medium' | 'low') =>
-      tier === 'low'
-        ? '⚡ Gráficos: BAJO (máxima fluidez)'
-        : tier === 'medium'
-        ? '⚡ Gráficos: MEDIO'
-        : '✨ Gráficos: ALTO',
     secretTrex: '🦖 ERR_INTERNET_DISCONNECTED — ¡Encontraste al T-Rex! +300',
     secretBochas: '🪨 ¡Golpeaste las bochas gigantes! +200',
     secretPier: '🌊 ¡Llegaste al final del muelle! +200',

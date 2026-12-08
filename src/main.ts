@@ -277,9 +277,7 @@ function bootstrap(): void {
     }
     bindInstantTap(document.getElementById('btn-toggle-camera'), toggleCamera);
 
-    // Quality tier synchronization (blob shadows, SpotLight, quality button visual, auto-downgrade toast)
-    const qualityBtn = document.getElementById('btn-toggle-quality');
-    const qualityIcon = document.getElementById('quality-icon');
+    // Automatic quality tier synchronization (silent for end users — no HUD button clutter)
     const syncQualityVisuals = () => {
       const q = engine.quality;
       const useBlob = !q.shadowsEnabled;
@@ -287,33 +285,22 @@ function bootstrap(): void {
       cody.setBlobShadowVisible(useBlob);
       truck.setBlobShadowVisible(useBlob);
       bike.setAllowSpotLight(q.useSpotLight);
-
-      if (qualityBtn && qualityIcon) {
-        const isLow = q.tier === 'low';
-        qualityIcon.textContent = isLow ? '⚡' : q.tier === 'medium' ? '⚙️' : '✨';
-        qualityBtn.title = `Calidad gráfica: ${q.tier.toUpperCase()}`;
-        qualityBtn.classList.toggle('border-amber-400/70', isLow);
-        qualityBtn.classList.toggle('border-slate-700/75', !isLow);
-      }
     };
     syncQualityVisuals();
 
-    engine.onQualityChanged((profile, reason) => {
+    engine.onQualityChanged(() => {
       syncQualityVisuals();
-      events.emit('toast:show', {
-        message: reason === 'auto' ? COPY.toasts.qualityAutoLow : COPY.toasts.qualityChanged(profile.tier),
-        accent: 'cyan'
-      });
     });
 
-    bindInstantTap(qualityBtn, () => {
-      engine.cycleQualityTier();
-    });
-
-    // Dev-only live FPS + quality tier badge (eliminated in prod)
+    // Dev-only live FPS + quality tier badge & KeyQ test switcher (eliminated in prod)
     const devFpsBadge = document.getElementById('dev-fps-badge');
     if (import.meta.env.DEV && devFpsBadge) {
       devFpsBadge.classList.remove('hidden');
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'KeyQ' && !e.repeat && !(e.target instanceof HTMLInputElement)) {
+          engine.cycleQualityTier();
+        }
+      });
     } else {
       devFpsBadge?.remove();
     }
