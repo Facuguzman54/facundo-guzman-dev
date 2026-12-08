@@ -15,7 +15,7 @@ export interface InputCallbacks {
   onJump: () => void;
   onReset: () => void;
   onToggleMute: () => void;
-  onToggleTime: () => void;
+  onToggleTime?: () => void;
   onToggleCamera: () => void;
   onToggleNightDev?: () => void;
 }
@@ -48,8 +48,8 @@ export class InputManager {
         this.callbacks.onReset();
       } else if (e.code === 'KeyM') {
         this.callbacks.onToggleMute();
-      } else if (e.code === 'KeyT') {
-        this.callbacks.onToggleTime();
+      } else if (import.meta.env.DEV && e.code === 'KeyT' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        this.callbacks.onToggleTime?.();
       } else if ((e.code === 'KeyV' || e.code === 'KeyC') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
         this.callbacks.onToggleCamera();
       } else if (import.meta.env.DEV && e.code === 'KeyN' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {

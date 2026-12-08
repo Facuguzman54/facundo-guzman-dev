@@ -25,7 +25,7 @@ export class HUD {
   private elCompassArrow = document.getElementById('compass-arrow')!;
   private elCompassDist = document.getElementById('compass-dist')!;
   private elAudioIcon = document.getElementById('audio-icon')!;
-  private elTimeIcon = document.getElementById('time-icon')!;
+  private elTimeIcon: HTMLElement | null = document.getElementById('time-icon');
   private elCameraIcon = document.getElementById('camera-icon')!;
 
   private lastSurface: SurfaceType | null = null;
@@ -66,7 +66,9 @@ export class HUD {
     });
 
     this.events.on('timeOfDay:changed', ({ mode }) => {
-      this.elTimeIcon.textContent = mode === 'night' ? '🌙' : mode === 'sunset' ? '🌅' : '☀️';
+      if (this.elTimeIcon) {
+        this.elTimeIcon.textContent = mode === 'night' ? '🌙' : mode === 'sunset' ? '🌅' : '☀️';
+      }
     });
 
     this.events.on('camera:changed', ({ mode }) => {
