@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { get as getBlob, put as putBlob } from '@vercel/blob';
 
 interface ScoreEntry {
   name: string;
@@ -10,15 +11,11 @@ interface ScoreEntry {
 
 const MAX_NAME_LEN = 10;
 const MAX_ENTRIES = 50;
+const BLOB_PATH = 'scores.json';
 const TMP_SCORES_PATH = path.join(os.tmpdir(), 'facu_enduro_scores.json');
 const SEED_SCORES_PATH = path.resolve(process.cwd(), 'data', 'scores.json');
 
-const DEFAULT_SCORES: ScoreEntry[] = [
-  { name: 'Facu', score: 1450 },
-  { name: 'Santi', score: 1180 },
-  { name: 'Cami', score: 1020 },
-  { name: 'Nico', score: 890 }
-];
+const DEFAULT_SCORES: ScoreEntry[] = [{ name: 'Facu', score: 1450 }];
 
 function sanitizeEntry(raw: unknown): ScoreEntry | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -37,6 +34,34 @@ function normalizeList(raw: unknown): ScoreEntry[] {
     .filter((item): item is ScoreEntry => item !== null)
     .sort((a, b) => b.score - a.score)
     .slice(0, MAX_ENTRIES);
+}
+
+function hasVercelBlob(): boolean {
+  return Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
+}
+
+async function readScoresFromBlob(): Promise<ScoreEntry[]> {
+  try {
+    const result = await getBlob(BLOB_PATH, { access: 'private', useCache: false });
+    if (!result || result.statusCode !== 200 || !result.stream) {
+      return [...DEFAULT_SCORES];
+    }
+    const parsed = await new Response(result.stream).json();
+    return normalizeList(parsed);
+  } catch (err) {
+    // First read before scores.json exists in the store returns default seed
+    console.warn('[api/scores] Blob read fallback:', err instanceof Error ? err.message : err);
+    return [...DEFAULT_SCORES];
+  }
+}
+
+async function writeScoresToBlob(scores: ScoreEntry[]): Promise<void> {
+  await putBlob(BLOB_PATH, JSON.stringify(scores, null, 2), {
+    access: 'private',
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    contentType: 'application/json'
+  });
 }
 
 async function readScoresFromJsonBin(binId: string, apiKey: string): Promise<ScoreEntry[]> {
@@ -86,6 +111,9 @@ async function writeScoresFallbackFile(scores: ScoreEntry[]): Promise<void> {
 }
 
 async function loadScores(): Promise<ScoreEntry[]> {
+  if (hasVercelBlob()) {
+    return readScoresFromBlob();
+  }
   const binId = process.env.JSONBIN_BIN_ID;
   const apiKey = process.env.JSONBIN_API_KEY;
   if (binId && apiKey) {
@@ -95,6 +123,10 @@ async function loadScores(): Promise<ScoreEntry[]> {
 }
 
 async function persistScores(scores: ScoreEntry[]): Promise<void> {
+  if (hasVercelBlob()) {
+    await writeScoresToBlob(scores);
+    return;
+  }
   const binId = process.env.JSONBIN_BIN_ID;
   const apiKey = process.env.JSONBIN_API_KEY;
   if (binId && apiKey) {

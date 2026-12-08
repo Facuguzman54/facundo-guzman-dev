@@ -8,12 +8,7 @@ const API_ENDPOINT = '/api/scores';
 const MAX_NAME_LEN = 10;
 const MAX_DISPLAY = 20;
 
-const FALLBACK_SCORES: ScoreEntry[] = [
-  { name: 'Facu', score: 1450 },
-  { name: 'Santi', score: 1180 },
-  { name: 'Cami', score: 1020 },
-  { name: 'Nico', score: 890 }
-];
+const FALLBACK_SCORES: ScoreEntry[] = [{ name: 'Facu', score: 1450 }];
 
 function sanitizeName(raw: string): string {
   const clean = raw.trim().replace(/[^\p{L}\p{N}_\- .]/gu, '').slice(0, MAX_NAME_LEN).trim();
